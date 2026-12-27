@@ -9,6 +9,9 @@ export async function getRankings(seasonId: number): Promise<RankingRow[]> {
               COALESCE(ps.wins, 0) AS wins,
               COALESCE(ps.losses, 0) AS losses,
               COALESCE(ps.ties, 0) AS ties,
+              COALESCE(ps.median_wins, 0) AS median_wins,
+              COALESCE(ps.median_losses, 0) AS median_losses,
+              COALESCE(ps.median_ties, 0) AS median_ties,
               COALESCE(ps.points_for, 0) AS points_for,
               o.alias_num AS owner_alias_num
        FROM elo_ratings e JOIN teams t ON t.id = e.team_id

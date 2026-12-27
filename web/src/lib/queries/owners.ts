@@ -34,7 +34,10 @@ export async function getOwnerStandings(): Promise<OwnerStandingRow[]> {
               latest.rating AS rating,
               COALESCE(rec.wins, 0) AS wins,
               COALESCE(rec.losses, 0) AS losses,
-              COALESCE(rec.ties, 0) AS ties
+              COALESCE(rec.ties, 0) AS ties,
+              COALESCE(rec.median_wins, 0) AS median_wins,
+              COALESCE(rec.median_losses, 0) AS median_losses,
+              COALESCE(rec.median_ties, 0) AS median_ties
        FROM owners o
        JOIN (
          SELECT oe.owner_id, oe.rating
@@ -70,7 +73,10 @@ export async function getOwnerStandings(): Promise<OwnerStandingRow[]> {
                   ps.ties,
                   reg.ties,
                   0
-                )) AS ties
+                )) AS ties,
+                SUM(COALESCE(ps.median_wins, 0)) AS median_wins,
+                SUM(COALESCE(ps.median_losses, 0)) AS median_losses,
+                SUM(COALESCE(ps.median_ties, 0)) AS median_ties
          FROM teams t
          LEFT JOIN playoff_snapshots ps ON ps.team_id = t.id
            AND ps.week_num = (
@@ -149,6 +155,9 @@ export interface OwnerCareerSummary {
   wins: number;
   losses: number;
   ties: number;
+  median_wins: number;
+  median_losses: number;
+  median_ties: number;
   points_for: number | null;
   points_against: number | null;
   titles: number;
@@ -165,6 +174,9 @@ export interface CareerTeamRecord {
   wins: number;
   losses: number;
   ties: number;
+  median_wins?: number;
+  median_losses?: number;
+  median_ties?: number;
   points_for: number | null;
   points_against: number | null;
   final_standing: number | null;
@@ -321,6 +333,9 @@ export function summarizeOwnerCareer(teams: CareerTeamRecord[]): OwnerCareerSumm
   let wins = 0;
   let losses = 0;
   let ties = 0;
+  let medianWins = 0;
+  let medianLosses = 0;
+  let medianTies = 0;
   let pointsFor = 0;
   let pointsAgainst = 0;
   let pfSeasons = 0;
@@ -333,6 +348,9 @@ export function summarizeOwnerCareer(teams: CareerTeamRecord[]): OwnerCareerSumm
     wins += team.wins;
     losses += team.losses;
     ties += team.ties;
+    medianWins += team.median_wins ?? 0;
+    medianLosses += team.median_losses ?? 0;
+    medianTies += team.median_ties ?? 0;
     if (team.points_for != null) {
       pointsFor += team.points_for;
       pfSeasons += 1;
@@ -354,6 +372,9 @@ export function summarizeOwnerCareer(teams: CareerTeamRecord[]): OwnerCareerSumm
     wins,
     losses,
     ties,
+    median_wins: medianWins,
+    median_losses: medianLosses,
+    median_ties: medianTies,
     points_for: pfSeasons > 0 ? pointsFor : null,
     points_against: paSeasons > 0 ? pointsAgainst : null,
     titles,

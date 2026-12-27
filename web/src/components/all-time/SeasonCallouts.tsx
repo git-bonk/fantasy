@@ -1,7 +1,7 @@
 import { TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { TeamLink } from "@/components/links/TeamLink";
-import { fmtPct, fmtRecord } from "@/lib/format";
+import { fmtMedianSplit, fmtPct, fmtRecord } from "@/lib/format";
 import { seasonWinPct, type OwnerCareerTeamRow } from "@/lib/queries";
 
 interface CalloutCardProps {
@@ -12,6 +12,14 @@ interface CalloutCardProps {
 }
 
 function CalloutCard({ label, icon: Icon, accent, season }: CalloutCardProps) {
+  const medianSplit = fmtMedianSplit(
+    season.wins,
+    season.losses,
+    season.ties,
+    season.median_wins,
+    season.median_losses,
+    season.median_ties
+  );
   return (
     <Card className="border border-zinc-800 bg-zinc-900/60 py-0 ring-0 transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-700">
       <CardContent className="p-4">
@@ -35,6 +43,11 @@ function CalloutCard({ label, icon: Icon, accent, season }: CalloutCardProps) {
             {fmtPct(seasonWinPct(season))}
           </span>
         </p>
+        {medianSplit && (
+          <p className="mt-0.5 font-mono text-[10px] tabular-nums text-zinc-500">
+            {medianSplit}
+          </p>
+        )}
         <TeamLink
           teamId={season.team_id}
           className="mt-1.5 flex min-w-0 items-center gap-2 text-xs font-medium text-zinc-400 transition-colors hover:text-emerald-400"

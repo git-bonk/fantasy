@@ -133,6 +133,9 @@ export interface OwnerStandingRow {
   wins: number;
   losses: number;
   ties: number;
+  median_wins?: number;
+  median_losses?: number;
+  median_ties?: number;
   owner_alias_num?: number | null;
 }
 
@@ -210,6 +213,9 @@ export interface RankingRow {
   wins: number;
   losses: number;
   ties: number;
+  median_wins?: number;
+  median_losses?: number;
+  median_ties?: number;
   points_for: number;
   owner_alias_num?: number | null;
 }

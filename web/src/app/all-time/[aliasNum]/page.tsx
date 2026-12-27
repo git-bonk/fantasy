@@ -17,7 +17,7 @@ import {
   getOwnerTrophiesByAlias,
   pickSeasonExtremes,
 } from "@/lib/queries";
-import { fmtRecord, ownerColor } from "@/lib/format";
+import { fmtMedianSplit, fmtRecord, ownerColor } from "@/lib/format";
 
 interface OwnerDetailPageProps {
   params: Promise<{ aliasNum: string }>;
@@ -49,6 +49,14 @@ export default async function OwnerDetailPage({ params }: OwnerDetailPageProps) 
   const winPctValue =
     games > 0 ? Math.round(((summary.wins + 0.5 * summary.ties) / games) * 1000) / 10 : 0;
   const record = fmtRecord(summary.wins, summary.losses, summary.ties);
+  const medianSplit = fmtMedianSplit(
+    summary.wins,
+    summary.losses,
+    summary.ties,
+    summary.median_wins,
+    summary.median_losses,
+    summary.median_ties
+  );
   const { best, worst } = pickSeasonExtremes(teams);
 
   return (
@@ -65,7 +73,7 @@ export default async function OwnerDetailPage({ params }: OwnerDetailPageProps) 
 
       <PageHeader
         title={owner.display_name}
-        subtitle={`Running Elo ${Math.round(owner.rating)} · career ${record}`}
+        subtitle={`Running Elo ${Math.round(owner.rating)} · career ${record}${medianSplit ? ` (${medianSplit})` : ""}`}
       />
 
       <Reveal delay={0.06}>
@@ -84,7 +92,7 @@ export default async function OwnerDetailPage({ params }: OwnerDetailPageProps) 
             suffix="%"
             icon={Target}
             accent="#10b981"
-            sub={`${record} career${summary.points_for != null ? ` · ${Math.round(summary.points_for).toLocaleString()} PF` : ""}`}
+            sub={`${record} career${medianSplit ? ` · ${medianSplit}` : ""}${summary.points_for != null ? ` · ${Math.round(summary.points_for).toLocaleString()} PF` : ""}`}
           />
           <StatCard
             label="Titles"

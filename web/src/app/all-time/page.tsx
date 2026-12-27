@@ -15,7 +15,7 @@ import { OwnerLink } from "@/components/links/OwnerLink";
 import { AnimatedRow, Reveal } from "@/components/motion/Reveal";
 import { getOwnerStandings } from "@/lib/queries";
 import { getRevealState } from "@/lib/reveal";
-import { fmtPct, initials, ownerColor } from "@/lib/format";
+import { fmtMedianSplit, fmtPct, fmtRecord, initials, ownerColor } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function rankClasses(i: number): string {
@@ -60,10 +60,15 @@ export default async function AllTimePage() {
                     const color = ownerColor(o.owner_id);
                     const games = o.wins + o.losses + o.ties;
                     const winPct = games > 0 ? (o.wins + 0.5 * o.ties) / games : null;
-                    const record =
-                      o.ties > 0
-                        ? `${o.wins}-${o.losses}-${o.ties}`
-                        : `${o.wins}-${o.losses}`;
+                    const record = fmtRecord(o.wins, o.losses, o.ties);
+                    const medianSplit = fmtMedianSplit(
+                      o.wins,
+                      o.losses,
+                      o.ties,
+                      o.median_wins,
+                      o.median_losses,
+                      o.median_ties
+                    );
                     return (
                       <AnimatedRow
                         key={o.owner_id}
@@ -104,7 +109,12 @@ export default async function AllTimePage() {
                           {Math.round(o.rating)}
                         </TableCell>
                         <TableCell className="py-3 text-right font-mono text-sm font-semibold tabular-nums text-zinc-300">
-                          {record}
+                          <div>{record}</div>
+                          {medianSplit && (
+                            <div className="text-[10px] font-normal text-zinc-500">
+                              {medianSplit}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell className="py-3 text-right font-mono text-sm tabular-nums text-zinc-400">
                           {winPct === null ? "—" : fmtPct(winPct)}

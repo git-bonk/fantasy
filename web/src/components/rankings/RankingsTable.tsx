@@ -13,7 +13,7 @@ import {
 import { AnimatedRow } from "@/components/motion/Reveal";
 import { AliasTag } from "@/components/cards/AliasTag";
 import { cn } from "@/lib/utils";
-import { fmtRecord } from "@/lib/format";
+import { fmtMedianSplit, fmtRecord } from "@/lib/format";
 import type { RankingRow } from "@/lib/types";
 
 type SortKey = "rating" | "record";
@@ -131,7 +131,26 @@ export function RankingsTable({ rankings, deltas, revealed }: RankingsTableProps
                 </div>
               </TableCell>
               <TableCell className="py-3 text-right font-mono text-sm font-semibold tabular-nums text-zinc-300">
-                {fmtRecord(team.wins, team.losses, team.ties)}
+                <div>{fmtRecord(team.wins, team.losses, team.ties)}</div>
+                {fmtMedianSplit(
+                  team.wins,
+                  team.losses,
+                  team.ties,
+                  team.median_wins,
+                  team.median_losses,
+                  team.median_ties
+                ) && (
+                  <div className="text-[10px] font-normal text-zinc-500">
+                    {fmtMedianSplit(
+                      team.wins,
+                      team.losses,
+                      team.ties,
+                      team.median_wins,
+                      team.median_losses,
+                      team.median_ties
+                    )}
+                  </div>
+                )}
               </TableCell>
               <TableCell className="py-3 text-right font-mono text-base font-bold tabular-nums">
                 {Math.round(team.rating)}
