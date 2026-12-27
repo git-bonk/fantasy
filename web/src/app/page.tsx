@@ -30,6 +30,7 @@ import {
   getTeamPointsByWeek,
   getTeams,
 } from "@/lib/queries";
+import { fmtWeekRange } from "@/lib/format";
 import { getRevealState } from "@/lib/reveal";
 import { resolveSeason } from "@/lib/resolve-season";
 import { cn } from "@/lib/utils";
@@ -54,6 +55,7 @@ export default async function OverviewPage({
   ) : undefined;
   const selectedWeek = weeks.find((w) => w.week_num === weekNum);
   const weekLabel = selectedWeek?.label ?? `Week ${weekNum}`;
+  const weekRange = fmtWeekRange(selectedWeek?.start_date, selectedWeek?.end_date);
   const isPlayoffWeek = selectedWeek?.is_playoff === 1;
   const isFinalWeek = weekNum === maxWeek;
 
@@ -101,7 +103,7 @@ export default async function OverviewPage({
     <div className="space-y-6">
       <PageHeader
         title={`${weekLabel} Scoreboard`}
-        subtitle={`Fantasy NFL · ${season?.year ?? ""}`}
+        subtitle={`Fantasy NFL · ${season?.year ?? ""}${weekRange ? ` · ${weekRange}` : ""}`}
         action={
           <Link
             href="/scores"

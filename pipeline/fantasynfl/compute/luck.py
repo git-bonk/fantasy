@@ -44,6 +44,8 @@ def compute_luck(games: list[GameResult], team_ids: list[int]) -> list[LuckRow]:
     result_by_week: dict[int, dict[int, float]] = defaultdict(dict)
 
     for g in games:
+        if g.is_playoff or (g.home_score == 0.0 and g.away_score == 0.0):
+            continue
         scores_by_week[g.week_num][g.home_id] = g.home_score
         scores_by_week[g.week_num][g.away_id] = g.away_score
         hr, ar = _result(g.home_score, g.away_score)

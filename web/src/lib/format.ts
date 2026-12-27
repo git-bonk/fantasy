@@ -37,6 +37,26 @@ export function fmtDate(iso: string | null | undefined): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+export function fmtWeekRange(
+  startIso: string | null | undefined,
+  endIso: string | null | undefined
+): string | null {
+  if (!startIso) return null;
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "America/Chicago",
+  });
+  const start = new Date(startIso);
+  if (Number.isNaN(start.getTime())) return null;
+  if (!endIso) return fmt.format(start);
+  const end = new Date(endIso);
+  if (Number.isNaN(end.getTime())) return fmt.format(start);
+  const s = fmt.format(start);
+  const e = fmt.format(end);
+  return s === e ? s : `${s} – ${e}`;
+}
+
 const OWNER_PALETTE = ["#10b981", "#fbbf24", "#38bdf8", "#a855f7", "#f43f5e", "#14b8a6", "#f97316"];
 
 export function ownerColor(id: string): string {

@@ -18,6 +18,7 @@ import {
   getStreaks,
   getTopPerformers,
 } from "@/lib/queries";
+import { fmtWeekRange } from "@/lib/format";
 import { getRevealState } from "@/lib/reveal";
 import { resolveSeason } from "@/lib/resolve-season";
 import { getRecapMatchups } from "@/lib/recap";
@@ -48,7 +49,9 @@ export default async function RecapPage({ searchParams }: RecapPageProps) {
   const awards = await getRecapAwards(seasonId, weekNum);
   const luck = await getRecapLuck(seasonId, weekNum);
   const maxAbs = Math.max(...luck.map((l) => Math.abs(l.luck_score)), 0.01);
-  const weekLabel = weeks.find((w) => w.week_num === weekNum)?.label ?? `Week ${weekNum}`;
+  const selectedWeek = weeks.find((w) => w.week_num === weekNum);
+  const weekLabel = selectedWeek?.label ?? `Week ${weekNum}`;
+  const weekRange = fmtWeekRange(selectedWeek?.start_date, selectedWeek?.end_date);
 
   const featured = results.reduce<RecapMatchupRow | null>((best, m) => {
     const combined = m.home_score + m.away_score;
@@ -119,7 +122,7 @@ export default async function RecapPage({ searchParams }: RecapPageProps) {
     <div className="space-y-6">
       <PageHeader
         title="Weekly Recap"
-        subtitle={weekLabel}
+        subtitle={`${weekLabel}${weekRange ? ` · ${weekRange}` : ""}`}
       />
 
       <section>

@@ -8,6 +8,7 @@ import {
   getSeasons,
   getWeekRosters,
 } from "@/lib/queries";
+import { fmtWeekRange } from "@/lib/format";
 import { getRevealState } from "@/lib/reveal";
 import { resolveSeason } from "@/lib/resolve-season";
 import type { WeekRosterRow } from "@/lib/types";
@@ -22,7 +23,9 @@ export default async function ScoresPage({ searchParams }: ScoresPageProps) {
 
   const matchups = await getMatchups(seasonId, weekNum);
   const revealed = await getRevealState();
-  const weekLabel = weeks.find((w) => w.week_num === weekNum)?.label ?? `Week ${weekNum}`;
+  const selectedWeek = weeks.find((w) => w.week_num === weekNum);
+  const weekLabel = selectedWeek?.label ?? `Week ${weekNum}`;
+  const weekRange = fmtWeekRange(selectedWeek?.start_date, selectedWeek?.end_date);
 
   const prevSeason = getSeasons().find((s) => s.year < year);
   const prevSeasonAction = prevSeason ? (
@@ -45,7 +48,7 @@ export default async function ScoresPage({ searchParams }: ScoresPageProps) {
     <div className="space-y-6">
       <PageHeader
         title="Scores"
-        subtitle={weekLabel}
+        subtitle={`${weekLabel}${weekRange ? ` · ${weekRange}` : ""}`}
       />
 
       {matchups.length === 0 ? (

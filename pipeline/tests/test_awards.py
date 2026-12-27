@@ -35,3 +35,9 @@ def test_top_player_award():
     awards = compute_awards(games, NAMES, elo_before={}, top_players={1: ("Star Player", 1, 42.0)})
     tp = [a for a in awards if a.type == "TOP_PLAYER"][0]
     assert tp.player_name == "Star Player" and tp.value == 42.0
+
+
+def test_skips_unplayed_zero_zero_week():
+    games = [game(1, 1, 2, 100, 90), game(2, 1, 2, 0, 0)]
+    awards = compute_awards(games, NAMES, elo_before={}, top_players={})
+    assert {a.week_num for a in awards} == {1}

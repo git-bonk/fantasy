@@ -34,6 +34,8 @@ def compute_awards(
 ) -> list[Award]:
     by_week: dict[int, list[GameResult]] = defaultdict(list)
     for g in games:
+        if g.home_score == 0.0 and g.away_score == 0.0:
+            continue
         by_week[g.week_num].append(g)
 
     awards: list[Award] = []

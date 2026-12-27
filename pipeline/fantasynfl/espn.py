@@ -175,6 +175,7 @@ class ESPNClient:
         self._swid = swid
         self._league: Any = None
         self._last_fingerprint: str | None = None
+        self._week_dates: dict[int, tuple[str, str]] | None = None
 
     def _get_league(self) -> Any:
         if self._league is None:
@@ -286,6 +287,42 @@ class ESPNClient:
         log.info("Fetched %d scheduled matchups for %d", len(rows), self.year)
         return rows
 
+    def fetch_week_dates(self) -> dict[int, tuple[str, str]]:
+        """Return ``{week_num: (first_kickoff_utc, last_kickoff_utc)}`` from ESPN.
+
+        Uses ``league._get_all_pro_schedule()`` (one request, cached on the client).
+        Returns an empty dict on failure so ingest falls back gracefully to static rules.
+        """
+        if self._week_dates is not None:
+            return self._week_dates
+        from datetime import UTC, datetime
+
+        league = self._get_league()
+        dates: dict[int, tuple[str, str]] = {}
+        try:
+            pro_schedule = _retry(
+                league._get_all_pro_schedule,
+                label=f"pro_schedule(year={self.year})",
+            )
+            by_week: dict[int, list[int]] = {}
+            for by_wk in (pro_schedule or {}).values():
+                if not isinstance(by_wk, dict):
+                    continue
+                for wk, games in by_wk.items():
+                    if not isinstance(games, list):
+                        continue
+                    for g in games:
+                        if isinstance(g, dict) and g.get("date"):
+                            by_week.setdefault(int(wk), []).append(int(g["date"]))
+            for wk, ts_list in by_week.items():
+                first_iso = datetime.fromtimestamp(min(ts_list) / 1000, tz=UTC).isoformat()
+                last_iso = datetime.fromtimestamp(max(ts_list) / 1000, tz=UTC).isoformat()
+                dates[wk] = (first_iso, last_iso)
+        except Exception as exc:
+            log.warning("Could not fetch NFL week dates for %d: %s", self.year, exc)
+        self._week_dates = dates
+        return dates
+
     def fetch_week(self, week_num: int) -> tuple[WeekInfo, list[Matchup], list[WeekRoster]] | None:
         """Fetch one week of box scores. Returns None when no more weeks exist."""
         league = self._get_league()
@@ -305,7 +342,9 @@ class ESPNClient:
 
         is_playoff = any(getattr(b, "is_playoff", False) for b in boxes)
         label = f"Playoff {week_num}" if is_playoff else f"Week {week_num}"
-        week_info = WeekInfo(week_num, label, None, None, is_playoff)
+        week_dates = self.fetch_week_dates().get(week_num)
+        start_date, end_date = week_dates if week_dates else (None, None)
+        week_info = WeekInfo(week_num, label, start_date, end_date, is_playoff)
 
         matchups: list[Matchup] = []
         rosters: list[WeekRoster] = []

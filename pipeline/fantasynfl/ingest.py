@@ -149,17 +149,44 @@ def _store_schedule(conn, client, season_id: int, year: int) -> None:
     """Ingest full-season scheduled pairings (free once the league is initialized)."""
     scheduled = client.fetch_schedule()
     store_scheduled_matchups(conn, season_id, scheduled)
-    _backfill_kickoffs(conn, season_id, year, {m.week_num for m in scheduled})
+    fetch_dates = getattr(client, "fetch_week_dates", None)
+    real_dates: dict[int, tuple[str, str]] = fetch_dates() if callable(fetch_dates) else {}
+    _backfill_kickoffs(conn, season_id, year, {m.week_num for m in scheduled}, real_dates)
+    if real_dates:
+        _backfill_week_dates(conn, season_id, real_dates)
     log.info("Season %d: stored %d scheduled matchups", year, len(scheduled))
 
 
-def _backfill_kickoffs(conn, season_id: int, year: int, weeks: set[int]) -> None:
-    """Fill NULL kickoffs with the deterministic fallback rule until real dates land."""
+def _backfill_kickoffs(
+    conn,
+    season_id: int,
+    year: int,
+    weeks: set[int],
+    real_dates: dict[int, tuple[str, str]] | None = None,
+) -> None:
+    """Populate kickoffs from real ESPN NFL dates, falling back to static rule if absent."""
+    real = real_dates or {}
     for week_num in sorted(weeks):
+        if week_num in real:
+            conn.execute(
+                "UPDATE scheduled_matchups SET kickoff = ? WHERE season_id = ? AND week_num = ?",
+                (real[week_num][0], season_id, week_num),
+            )
+        else:
+            conn.execute(
+                "UPDATE scheduled_matchups SET kickoff = ? "
+                "WHERE season_id = ? AND week_num = ? AND kickoff IS NULL",
+                (first_kickoff_utc(week_num, year), season_id, week_num),
+            )
+    conn.commit()
+
+
+def _backfill_week_dates(conn, season_id: int, real_dates: dict[int, tuple[str, str]]) -> None:
+    """Fill real ESPN NFL start/end kickoff timestamps onto existing weeks rows."""
+    for week_num, (start_iso, end_iso) in real_dates.items():
         conn.execute(
-            "UPDATE scheduled_matchups SET kickoff = ? "
-            "WHERE season_id = ? AND week_num = ? AND kickoff IS NULL",
-            (first_kickoff_utc(week_num, year), season_id, week_num),
+            "UPDATE weeks SET start_date = ?, end_date = ? WHERE season_id = ? AND week_num = ?",
+            (start_iso, end_iso, season_id, week_num),
         )
     conn.commit()
 

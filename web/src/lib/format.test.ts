@@ -5,6 +5,7 @@ import {
   fmtPct,
   fmtPts,
   fmtRecord,
+  fmtWeekRange,
   initials,
   ownerColor,
 } from "@/lib/format";
@@ -70,6 +71,18 @@ describe("fmtDate", () => {
 
   it("formats an ISO date as 'Mon D, YYYY'", () => {
     expect(fmtDate("2024-07-04T12:00:00Z")).toMatch(/^Jul \d{1,2}, 2024$/);
+  });
+});
+
+describe("fmtWeekRange", () => {
+  it("returns null when start date is missing", () => {
+    expect(fmtWeekRange(null, null)).toBeNull();
+    expect(fmtWeekRange(undefined, "2026-09-15T00:15:00Z")).toBeNull();
+  });
+
+  it("formats kickoff ranges in US Central time", () => {
+    // 2026-09-10T00:20:00Z = Sep 9 evening CDT; 2026-09-15T00:15:00Z = Sep 14 evening CDT
+    expect(fmtWeekRange("2026-09-10T00:20:00Z", "2026-09-15T00:15:00Z")).toBe("Sep 9 – Sep 14");
   });
 });
 

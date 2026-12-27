@@ -35,3 +35,13 @@ def test_cumulative():
     rows = compute_luck(games, [1, 2])
     team1_w2 = [r for r in rows if r.team_id == 1 and r.week_num == 2][0]
     assert team1_w2.actual_wins == 2.0
+
+
+def test_skips_playoffs_and_unplayed_zero_zero():
+    games = [
+        game(1, 1, 2, 100, 90),
+        game(2, 1, 2, 0, 0),
+        GameResult(15, 1, 2, 120, 80, True),
+    ]
+    rows = compute_luck(games, [1, 2])
+    assert {r.week_num for r in rows} == {1}
