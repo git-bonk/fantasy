@@ -166,7 +166,11 @@ export function RecapCard({
             value={biggestBust?.value != null ? fmtPts(biggestBust.value) : "—"}
             sub={biggestBust?.tname ?? biggestBust?.player_name}
           />
-          <MiniStat label="League Avg" value={fmtPts(leagueAvg)} sub="per team" />
+          <MiniStat
+            label="League Avg"
+            value={leagueAvg > 0 ? fmtPts(leagueAvg) : "—"}
+            sub="per team"
+          />
         </div>
 
         <div className="flex items-center justify-between border-t border-zinc-800 pt-3">

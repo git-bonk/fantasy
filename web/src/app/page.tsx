@@ -30,7 +30,7 @@ import {
   getTeamPointsByWeek,
   getTeams,
 } from "@/lib/queries";
-import { fmtWeekRange } from "@/lib/format";
+import { fmtMedianSplit, fmtRecord, fmtWeekRange } from "@/lib/format";
 import { getRevealState } from "@/lib/reveal";
 import { resolveSeason } from "@/lib/resolve-season";
 import { cn } from "@/lib/utils";
@@ -68,35 +68,66 @@ export default async function OverviewPage({
   const bracket = isPlayoffWeek ? await getPlayoffBracket(seasonId) : [];
   const finalStandings = isFinalWeek ? await getFinalStandings(seasonId) : [];
 
-  const featured = [...matchups].sort(
+  const playedMatchups = matchups.filter((m) => !(m.home_score === 0 && m.away_score === 0));
+  const featuredPool = playedMatchups.length > 0 ? playedMatchups : matchups;
+  const featured = [...featuredPool].sort(
     (a, b) => b.home_score + b.away_score - (a.home_score + a.away_score)
   )[0];
+  const isFeaturedPlayed = featured
+    ? !(featured.home_score === 0 && featured.away_score === 0)
+    : false;
+  const featuredStatus = !isFeaturedPlayed
+    ? "Scheduled"
+    : featured?.winner_team_id !== null
+      ? "Final"
+      : featured.home_score === featured.away_score
+        ? "Tie"
+        : "In progress";
+
+  const hasFinalStandings =
+    isFinalWeek && finalStandings.some((r) => (r.final_standing ?? 0) > 0);
 
   const topTeam = rankings[0];
   const topTeamStanding = teams.find((t) => t.id === topTeam?.id);
+  const topTeamMedianSplit = topTeam
+    ? fmtMedianSplit(
+        topTeam.wins,
+        topTeam.losses,
+        topTeam.ties,
+        topTeam.median_wins,
+        topTeam.median_losses,
+        topTeam.median_ties
+      )
+    : null;
   const topTeamSpark = topTeam
     ? getTeamPointsByWeek(seasonId, topTeam.id).map((p) => p.points)
     : [];
 
-  const allScores = matchups.flatMap((m) => [m.home_score, m.away_score]);
-  const highestScore = Math.max(...allScores, 0);
-  const highestTeam = matchups.find(
-    (m) => m.home_score === highestScore || m.away_score === highestScore
-  );
+  const allScores = playedMatchups.flatMap((m) => [m.home_score, m.away_score]);
+  const hasScores = allScores.length > 0;
+  const highestScore = hasScores ? Math.max(...allScores) : 0;
+  const highestTeam = hasScores
+    ? playedMatchups.find(
+        (m) => m.home_score === highestScore || m.away_score === highestScore
+      )
+    : undefined;
   const highestName =
     highestTeam?.home_score === highestScore ? highestTeam.hname : highestTeam?.aname;
 
-  const closest = [...matchups].sort(
-    (a, b) =>
-      Math.abs(a.home_score - a.away_score) - Math.abs(b.home_score - b.away_score)
-  )[0];
+  const closest = hasScores
+    ? [...playedMatchups].sort(
+        (a, b) =>
+          Math.abs(a.home_score - a.away_score) - Math.abs(b.home_score - b.away_score)
+      )[0]
+    : undefined;
   const closestMargin = closest
     ? Math.abs(closest.home_score - closest.away_score)
     : 0;
 
   const upset = awards.find((a) => a.type === "BIGGEST_UPSET");
-  const leagueAvg =
-    allScores.length > 0 ? allScores.reduce((s, v) => s + v, 0) / allScores.length : 0;
+  const leagueAvg = hasScores
+    ? allScores.reduce((s, v) => s + v, 0) / allScores.length
+    : 0;
   const leagueSpark = leagueTrend.map((t) => Number(t.avg_pts));
 
   return (
@@ -138,14 +169,14 @@ export default async function OverviewPage({
                   Featured Matchup
                 </p>
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 md:gap-6">
-                  <div className="text-center">
+                  <TeamLink teamId={featured.aid} className="group text-center">
                     <span
-                      className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl font-display text-lg font-bold md:h-20 md:w-20 md:text-xl"
+                      className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl font-display text-lg font-bold transition-transform group-hover:scale-105 md:h-20 md:w-20 md:text-xl"
                       style={{
                         backgroundColor: `${featured.acolor}1f`,
                         color: featured.acolor,
                         boxShadow:
-                          featured.winner_team_id === featured.aid
+                          isFeaturedPlayed && featured.winner_team_id === featured.aid
                             ? `0 0 0 2px ${featured.acolor}66, 0 0 32px ${featured.acolor}33`
                             : undefined,
                       }}
@@ -153,43 +184,49 @@ export default async function OverviewPage({
                       {featured.aabb}
                     </span>
                     {revealed ? (
-                      <p className="mt-3 truncate font-display text-sm font-semibold md:text-base">
+                      <p className="mt-3 truncate font-display text-sm font-semibold transition-colors group-hover:text-emerald-400 md:text-base">
                         {featured.aname}
                       </p>
                     ) : (
                       <div className="mt-3 flex justify-center">
-                        <AliasTag label={featured.aname} />
+                        <AliasTag label={featured.aname} className="transition-colors group-hover:border-zinc-600" />
                       </div>
                     )}
-                    <CountUp
-                      value={featured.away_score}
-                      decimals={2}
-                      className={cn(
-                        "mt-1 block font-display text-4xl font-bold tabular-nums md:text-5xl",
-                        featured.winner_team_id === featured.aid
-                          ? "text-foreground"
-                          : "text-zinc-500"
-                      )}
-                    />
-                  </div>
+                    {isFeaturedPlayed ? (
+                      <CountUp
+                        value={featured.away_score}
+                        decimals={2}
+                        className={cn(
+                          "mt-1 block font-display text-4xl font-bold tabular-nums md:text-5xl",
+                          featured.winner_team_id === featured.aid
+                            ? "text-foreground"
+                            : "text-zinc-500"
+                        )}
+                      />
+                    ) : (
+                      <span className="mt-1 block font-display text-4xl font-bold tabular-nums text-zinc-600 md:text-5xl">
+                        —
+                      </span>
+                    )}
+                  </TeamLink>
 
                   <div className="flex flex-col items-center gap-2">
                     <span className="font-display text-xl font-bold text-zinc-600 md:text-2xl">
                       @
                     </span>
                     <span className="rounded-full border border-zinc-700 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-zinc-400 uppercase">
-                      Final
+                      {featuredStatus}
                     </span>
                   </div>
 
-                  <div className="text-center">
+                  <TeamLink teamId={featured.hid} className="group text-center">
                     <span
-                      className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl font-display text-lg font-bold md:h-20 md:w-20 md:text-xl"
+                      className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl font-display text-lg font-bold transition-transform group-hover:scale-105 md:h-20 md:w-20 md:text-xl"
                       style={{
                         backgroundColor: `${featured.hcolor}1f`,
                         color: featured.hcolor,
                         boxShadow:
-                          featured.winner_team_id === featured.hid
+                          isFeaturedPlayed && featured.winner_team_id === featured.hid
                             ? `0 0 0 2px ${featured.hcolor}66, 0 0 32px ${featured.hcolor}33`
                             : undefined,
                       }}
@@ -197,25 +234,31 @@ export default async function OverviewPage({
                       {featured.habb}
                     </span>
                     {revealed ? (
-                      <p className="mt-3 truncate font-display text-sm font-semibold md:text-base">
+                      <p className="mt-3 truncate font-display text-sm font-semibold transition-colors group-hover:text-emerald-400 md:text-base">
                         {featured.hname}
                       </p>
                     ) : (
                       <div className="mt-3 flex justify-center">
-                        <AliasTag label={featured.hname} />
+                        <AliasTag label={featured.hname} className="transition-colors group-hover:border-zinc-600" />
                       </div>
                     )}
-                    <CountUp
-                      value={featured.home_score}
-                      decimals={2}
-                      className={cn(
-                        "mt-1 block font-display text-4xl font-bold tabular-nums md:text-5xl",
-                        featured.winner_team_id === featured.hid
-                          ? "text-foreground"
-                          : "text-zinc-500"
-                      )}
-                    />
-                  </div>
+                    {isFeaturedPlayed ? (
+                      <CountUp
+                        value={featured.home_score}
+                        decimals={2}
+                        className={cn(
+                          "mt-1 block font-display text-4xl font-bold tabular-nums md:text-5xl",
+                          featured.winner_team_id === featured.hid
+                            ? "text-foreground"
+                            : "text-zinc-500"
+                        )}
+                      />
+                    ) : (
+                      <span className="mt-1 block font-display text-4xl font-bold tabular-nums text-zinc-600 md:text-5xl">
+                        —
+                      </span>
+                    )}
+                  </TeamLink>
                 </div>
               </CardContent>
             </Card>
@@ -259,12 +302,24 @@ export default async function OverviewPage({
                     )}
                   </div>
                 </div>
-                <div className="mt-4 flex items-baseline gap-2">
-                  <CountUp
-                    value={topTeam.rating}
-                    className="font-display text-4xl font-bold tabular-nums"
-                  />
-                  <span className="text-xs text-zinc-500">Elo</span>
+                <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="flex items-baseline gap-2">
+                    <CountUp
+                      value={topTeam.rating}
+                      className="font-display text-4xl font-bold tabular-nums"
+                    />
+                    <span className="text-xs text-zinc-500">Elo</span>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-mono text-sm font-semibold tabular-nums text-zinc-200">
+                      {fmtRecord(topTeam.wins, topTeam.losses, topTeam.ties)}
+                    </p>
+                    {topTeamMedianSplit && (
+                      <p className="font-mono text-[10px] tabular-nums text-zinc-500">
+                        {topTeamMedianSplit}
+                      </p>
+                    )}
+                  </div>
                 </div>
                 <div className="mt-auto pt-4">
                   <p className="mb-1 text-[10px] font-medium tracking-wider text-zinc-500 uppercase">
@@ -294,23 +349,25 @@ export default async function OverviewPage({
           <StatCard
             label="Highest Score"
             value={highestScore}
+            displayValue={hasScores ? undefined : "—"}
             decimals={2}
             icon={Flame}
             accent="#fbbf24"
-            sub={highestName}
+            sub={hasScores ? highestName : "No scores yet"}
           />
         </StaggerItem>
         <StaggerItem>
           <StatCard
             label="Closest Finish"
             value={closestMargin}
+            displayValue={closest ? undefined : "—"}
             decimals={2}
             icon={Scale}
             accent="#38bdf8"
             sub={
               closest
                 ? `${closest.aabb} @ ${closest.habb}`
-                : undefined
+                : "No scores yet"
             }
           />
         </StaggerItem>
@@ -318,20 +375,22 @@ export default async function OverviewPage({
           <StatCard
             label="Biggest Upset"
             value={upset?.value ?? 0}
+            displayValue={upset?.value != null ? undefined : "—"}
             decimals={2}
             icon={Zap}
             accent="#f97316"
-            sub={upset?.tname ?? upset?.detail ?? undefined}
+            sub={upset?.tname ?? upset?.detail ?? "No upsets this week"}
           />
         </StaggerItem>
         <StaggerItem>
           <StatCard
             label="League Avg"
             value={leagueAvg}
+            displayValue={hasScores ? undefined : "—"}
             decimals={1}
             icon={Activity}
             accent="#10b981"
-            sub="per team, this week"
+            sub={hasScores ? "per team, this week" : "No scores yet"}
             spark={leagueSpark}
             sparkId="league-avg"
           />
@@ -339,7 +398,7 @@ export default async function OverviewPage({
       </Stagger>
 
       <Reveal delay={0.05}>
-        {isFinalWeek ? (
+        {hasFinalStandings ? (
           <div className="space-y-3">
             <SectionHeader
               title="Final Standings"
@@ -393,10 +452,13 @@ export default async function OverviewPage({
                   ) : (
                     <AliasTag label={t.name} className="min-w-0 flex-1" />
                   )}
-                  <span className="font-mono text-sm font-bold tabular-nums">
+                  <span className="hidden w-16 text-right font-mono text-xs tabular-nums text-zinc-400 sm:block">
+                    {fmtRecord(t.wins, t.losses, t.ties)}
+                  </span>
+                  <span className="w-12 text-right font-mono text-sm font-bold tabular-nums">
                     {Math.round(t.rating)}
                   </span>
-                  <span className="hidden w-24 text-right text-[10px] tracking-wider text-zinc-500 uppercase sm:block">
+                  <span className="hidden w-10 text-right text-[10px] tracking-wider text-zinc-500 uppercase sm:block">
                     Elo
                   </span>
                 </TeamLink>

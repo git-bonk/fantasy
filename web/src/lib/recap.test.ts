@@ -47,6 +47,10 @@ describe("computeTag", () => {
     expect(computeTag(mk({ winner_team_id: null }), ctx())).toBeNull();
   });
 
+  it("returns null for an unplayed 0-0 matchup", () => {
+    expect(computeTag(mk({ home_score: 0, away_score: 0, winner_team_id: 1 }), ctx())).toBeNull();
+  });
+
   it("tags UPSET when the winner had lower pre-week Elo", () => {
     expect(computeTag(mk({ h_elo: 1400, a_elo: 1600 }), ctx())).toBe("UPSET");
   });

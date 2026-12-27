@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 interface StatCardProps {
   label: string;
   value: number;
+  displayValue?: string;
   decimals?: number;
   suffix?: string;
   prefix?: string;
@@ -21,6 +22,7 @@ interface StatCardProps {
 export function StatCard({
   label,
   value,
+  displayValue,
   decimals = 0,
   suffix = "",
   prefix = "",
@@ -50,13 +52,19 @@ export function StatCard({
             <Icon className="h-3.5 w-3.5" />
           </span>
         </div>
-        <CountUp
-          value={value}
-          decimals={decimals}
-          prefix={prefix}
-          suffix={suffix}
-          className="mt-2 block font-display text-3xl font-bold tracking-tight tabular-nums"
-        />
+        {displayValue !== undefined ? (
+          <span className="mt-2 block font-display text-3xl font-bold tracking-tight tabular-nums">
+            {displayValue}
+          </span>
+        ) : (
+          <CountUp
+            value={value}
+            decimals={decimals}
+            prefix={prefix}
+            suffix={suffix}
+            className="mt-2 block font-display text-3xl font-bold tracking-tight tabular-nums"
+          />
+        )}
         {sub && <p className="mt-1 truncate text-xs text-zinc-400">{sub}</p>}
         {spark && sparkId && (
           <div className="mt-2 -mb-1">

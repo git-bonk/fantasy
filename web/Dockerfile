@@ -2,13 +2,16 @@
 
 # ---- base ----
 FROM node:24-slim AS base
-ENV PNPM_HOME="/pnpm" \
-    PATH="/pnpm:$PATH"
-RUN corepack enable
 WORKDIR /app
 
+# ---- pnpm (single pinned download shared by deps + builder, omitted from runner) ----
+FROM base AS pnpm
+ENV PNPM_HOME="/pnpm" \
+    PATH="/pnpm:$PATH"
+RUN corepack enable && corepack prepare pnpm@12.31.0 --activate
+
 # ---- dependencies ----
-FROM base AS deps
+FROM pnpm AS deps
 RUN apt-get update && \
     apt-get install -y --no-install-recommends python3 make g++ && \
     rm -rf /var/lib/apt/lists/*
@@ -18,7 +21,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile
 
 # ---- build ----
-FROM base AS builder
+FROM pnpm AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1

@@ -17,7 +17,7 @@ export interface TagContext {
 }
 
 export function computeTag(m: PredictMatchupRow, ctx: TagContext): MatchupTag | null {
-  if (m.winner_team_id === null) return null;
+  if (m.winner_team_id === null || (m.home_score === 0 && m.away_score === 0)) return null;
 
   const winnerIsHome = m.winner_team_id === m.hid;
   const winnerScore = winnerIsHome ? m.home_score : m.away_score;
@@ -68,9 +68,12 @@ export async function getRecapMatchups(
   const matchups = await getPredictData(seasonId, weekNum);
   if (matchups.length === 0) return [];
 
-  const allScores = matchups.flatMap((m) => [m.home_score, m.away_score]);
-  const weeklyAvg = allScores.reduce((sum, s) => sum + s, 0) / allScores.length;
-  const maxCombined = Math.max(...matchups.map((m) => m.home_score + m.away_score));
+  const played = matchups.filter((m) => !(m.home_score === 0 && m.away_score === 0));
+  const allScores = played.flatMap((m) => [m.home_score, m.away_score]);
+  const weeklyAvg =
+    allScores.length > 0 ? allScores.reduce((sum, s) => sum + s, 0) / allScores.length : 0;
+  const maxCombined =
+    played.length > 0 ? Math.max(...played.map((m) => m.home_score + m.away_score)) : 0;
 
   const topTeams = new Set(
     [...getEloAtWeek(seasonId, weekNum - 1)]

@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { SectionHeader } from "@/components/SectionHeader";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AwardBadge } from "@/components/cards/AwardBadge";
 import { LuckMeter } from "@/components/cards/LuckMeter";
 import { MatchupCard } from "@/components/cards/MatchupCard";
@@ -45,6 +46,7 @@ export default async function RecapPage({ searchParams }: RecapPageProps) {
   ) : undefined;
 
   const results = await getRecapMatchups(seasonId, weekNum);
+  const playedResults = results.filter((m) => !(m.home_score === 0 && m.away_score === 0));
   const revealed = await getRevealState();
   const awards = await getRecapAwards(seasonId, weekNum);
   const luck = await getRecapLuck(seasonId, weekNum);
@@ -52,13 +54,14 @@ export default async function RecapPage({ searchParams }: RecapPageProps) {
   const selectedWeek = weeks.find((w) => w.week_num === weekNum);
   const weekLabel = selectedWeek?.label ?? `Week ${weekNum}`;
   const weekRange = fmtWeekRange(selectedWeek?.start_date, selectedWeek?.end_date);
+  const isPlayoffWeek = selectedWeek?.is_playoff === 1;
 
-  const featured = results.reduce<RecapMatchupRow | null>((best, m) => {
+  const featured = playedResults.reduce<RecapMatchupRow | null>((best, m) => {
     const combined = m.home_score + m.away_score;
     const bestCombined = best ? best.home_score + best.away_score : -1;
     return combined > bestCombined ? m : best;
   }, null);
-  const allScores = results.flatMap((m) => [m.home_score, m.away_score]);
+  const allScores = playedResults.flatMap((m) => [m.home_score, m.away_score]);
   const leagueAvg = allScores.length
     ? allScores.reduce((sum, s) => sum + s, 0) / allScores.length
     : 0;
@@ -86,7 +89,7 @@ export default async function RecapPage({ searchParams }: RecapPageProps) {
   );
   const luckByTeam = new Map(luck.map((l) => [l.id, l.luck_score]));
   const weeklyPoints = new Map<number, number>();
-  for (const m of results) {
+  for (const m of playedResults) {
     weeklyPoints.set(m.hid, m.home_score);
     weeklyPoints.set(m.aid, m.away_score);
   }
@@ -122,104 +125,118 @@ export default async function RecapPage({ searchParams }: RecapPageProps) {
     <div className="space-y-6">
       <PageHeader
         title="Weekly Recap"
-        subtitle={`${weekLabel}${weekRange ? ` · ${weekRange}` : ""}`}
+        subtitle={`${weekLabel}${weekRange ? ` · ${weekRange}` : ""}${isPlayoffWeek ? " · Playoffs" : ""}`}
       />
 
-      <section>
-        <Reveal className="mb-3">
-          <SectionHeader title="Share This Week" />
-        </Reveal>
-        <Reveal delay={0.05}>
-          <div className="flex justify-center rounded-2xl border border-zinc-800/60 bg-zinc-950/40 p-6 sm:p-8">
-            <RecapCard
-              weekLabel={weekLabel}
-              seasonYear={seasonYear}
-              leagueName="Fantasy NFL"
-              featured={featured}
-              awards={awards}
-              topScorer={topScorer}
-              biggestBust={biggestBust}
-              leagueAvg={leagueAvg}
-            />
-          </div>
-        </Reveal>
-      </section>
+      <Reveal>
+        <Tabs defaultValue="highlights">
+          <TabsList className="flex-wrap">
+            <TabsTrigger value="highlights">Highlights</TabsTrigger>
+            <TabsTrigger value="results">Results</TabsTrigger>
+            {powerRows.length > 0 && (
+              <TabsTrigger value="rankings">Power Rankings</TabsTrigger>
+            )}
+            <TabsTrigger value="luck">Luck Meter</TabsTrigger>
+          </TabsList>
 
-      <section>
-        <Reveal className="mb-3">
-          <SectionHeader title="Results" />
-        </Reveal>
-        {results.length === 0 ? (
-          <Reveal>
-            <EmptyState
-              message="No matchups recorded for this week."
-              action={prevSeasonAction}
-            />
-          </Reveal>
-        ) : (
-          <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" stagger={0.05}>
-            {results.map((m) => (
-              <StaggerItem key={m.id}>
-                <MatchupCard matchup={m} tag={m.tag} revealed={revealed} />
-              </StaggerItem>
-            ))}
-          </Stagger>
-        )}
-      </section>
-
-      <section>
-        <Reveal className="mb-3">
-          <SectionHeader title="Awards" />
-        </Reveal>
-        {awards.length === 0 ? (
-          <Reveal>
-            <EmptyState
-              message="No awards recorded for this week."
-              action={prevSeasonAction}
-            />
-          </Reveal>
-        ) : (
-          <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" stagger={0.05}>
-            {awards.map((a, i) => (
-              <StaggerItem key={`${a.type}-${i}`}>
-                <AwardBadge award={a} />
-              </StaggerItem>
-            ))}
-          </Stagger>
-        )}
-      </section>
-
-      {powerRows.length > 0 && (
-        <section>
-          <Reveal className="mb-3">
-            <SectionHeader title="Power Rankings" />
-          </Reveal>
-          <Reveal delay={0.05}>
-            <PowerBlurbs rows={powerRows} />
-          </Reveal>
-        </section>
-      )}
-
-      <section>
-        <Reveal>
-          <Card className="border border-zinc-800 bg-zinc-900/60 py-0 ring-0">
-            <CardHeader className="border-b border-zinc-800 pb-3">
-              <CardTitle className="font-display">Luck Meter</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <p className="mb-4 text-xs text-zinc-500">
-                Luck = actual wins minus expected wins. Positive means a team outperformed
-                its projected win total.
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {luck.map((l) => (
-                  <LuckMeter key={l.id} luck={l} maxAbs={maxAbs} />
-                ))}
+          <TabsContent value="highlights" className="mt-4 space-y-6">
+            <section>
+              <div className="mb-3">
+                <SectionHeader title="Share This Week" />
               </div>
-            </CardContent>
-          </Card>
-        </Reveal>
-      </section>
+              <div className="flex justify-center rounded-2xl border border-zinc-800/60 bg-zinc-950/40 p-6 sm:p-8">
+                <RecapCard
+                  weekLabel={weekLabel}
+                  seasonYear={seasonYear}
+                  leagueName="Fantasy NFL"
+                  featured={featured}
+                  awards={awards}
+                  topScorer={topScorer}
+                  biggestBust={biggestBust}
+                  leagueAvg={leagueAvg}
+                />
+              </div>
+            </section>
+
+            <section>
+              <div className="mb-3">
+                <SectionHeader title="Awards" />
+              </div>
+              {awards.length === 0 ? (
+                <EmptyState
+                  message="No awards recorded for this week."
+                  action={prevSeasonAction}
+                />
+              ) : (
+                <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" stagger={0.05}>
+                  {awards.map((a, i) => (
+                    <StaggerItem key={`${a.type}-${i}`}>
+                      <AwardBadge award={a} />
+                    </StaggerItem>
+                  ))}
+                </Stagger>
+              )}
+            </section>
+          </TabsContent>
+
+          <TabsContent value="results" className="mt-4 space-y-3">
+            <SectionHeader
+              title="Results"
+              description="Final scores with matchup narrative tags."
+            />
+            {results.length === 0 ? (
+              <EmptyState
+                message="No matchups recorded for this week."
+                action={prevSeasonAction}
+              />
+            ) : (
+              <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" stagger={0.05}>
+                {results.map((m) => (
+                  <StaggerItem key={m.id}>
+                    <MatchupCard matchup={m} tag={m.tag} revealed={revealed} />
+                  </StaggerItem>
+                ))}
+              </Stagger>
+            )}
+          </TabsContent>
+
+          {powerRows.length > 0 && (
+            <TabsContent value="rankings" className="mt-4 space-y-3">
+              <SectionHeader
+                title="Power Rankings"
+                description="Auto-generated Elo takeaways for the week."
+              />
+              <PowerBlurbs rows={powerRows} />
+            </TabsContent>
+          )}
+
+          <TabsContent value="luck" className="mt-4 space-y-3">
+            <SectionHeader
+              title="Luck Meter"
+              description="Actual wins minus expected (all-play) wins. Positive means a team outperformed its projected win total."
+            />
+            {luck.length === 0 ? (
+              <EmptyState
+                message={
+                  isPlayoffWeek
+                    ? "Luck scores are calculated for regular-season weeks only."
+                    : "No luck data recorded for this week."
+                }
+              />
+            ) : (
+              <Card className="border border-zinc-800 bg-zinc-900/60 py-0 ring-0">
+                <CardContent className="pt-4 pb-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {luck.map((l) => (
+                      <LuckMeter key={l.id} luck={l} maxAbs={maxAbs} />
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+        </Tabs>
+      </Reveal>
     </div>
   );
 }
