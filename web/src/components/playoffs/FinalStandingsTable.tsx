@@ -9,7 +9,7 @@ import {
 import { AliasTag } from "@/components/cards/AliasTag";
 import { TeamLink } from "@/components/links/TeamLink";
 import { cn } from "@/lib/utils";
-import { fmtPts, fmtRecord } from "@/lib/format";
+import { fmtMedianSplit, fmtPts, fmtRecord } from "@/lib/format";
 import type { FinalStandingRow } from "@/lib/types";
 
 interface FinalStandingsTableProps {
@@ -67,7 +67,29 @@ export function FinalStandingsTable({ rows, revealed }: FinalStandingsTableProps
                 </TeamLink>
               </TableCell>
               <TableCell className="text-right font-mono text-sm font-semibold tabular-nums">
-                {row.wins != null ? fmtRecord(row.wins, row.losses ?? 0, row.ties ?? 0) : "—"}
+                <div>
+                  {row.wins != null ? fmtRecord(row.wins, row.losses ?? 0, row.ties ?? 0) : "—"}
+                </div>
+                {row.wins != null &&
+                  fmtMedianSplit(
+                    row.wins,
+                    row.losses,
+                    row.ties,
+                    row.median_wins,
+                    row.median_losses,
+                    row.median_ties
+                  ) && (
+                    <div className="text-[10px] font-normal text-zinc-500">
+                      {fmtMedianSplit(
+                        row.wins,
+                        row.losses,
+                        row.ties,
+                        row.median_wins,
+                        row.median_losses,
+                        row.median_ties
+                      )}
+                    </div>
+                  )}
               </TableCell>
               <TableCell className="text-right font-mono text-sm tabular-nums text-muted-foreground">
                 {fmtPts(row.points_for)}

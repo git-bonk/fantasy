@@ -348,15 +348,25 @@ def generate_season(year: int = 2025, league_id: str = "sample", seed: int = 42)
 
     # --- Standings -> top 6 make playoffs ---
     wins = {t: 0 for t in team_ids}
+    losses = {t: 0 for t in team_ids}
+    ties = {t: 0 for t in team_ids}
     pf = {t: 0.0 for t in team_ids}
+    pa = {t: 0.0 for t in team_ids}
     for m in matchups:
         pf[m.home_team_id] += m.home_score
+        pa[m.home_team_id] += m.away_score
         pf[m.away_team_id] += m.away_score
+        pa[m.away_team_id] += m.home_score
         if m.home_score > m.away_score:
             wins[m.home_team_id] += 1
+            losses[m.away_team_id] += 1
         elif m.away_score > m.home_score:
             wins[m.away_team_id] += 1
-    all_ranked = sorted(team_ids, key=lambda t: (wins[t], pf[t]), reverse=True)
+            losses[m.home_team_id] += 1
+        else:
+            ties[m.home_team_id] += 1
+            ties[m.away_team_id] += 1
+    all_ranked = sorted(team_ids, key=lambda t: (wins[t], ties[t], pf[t]), reverse=True)
     standing_map = {t: i + 1 for i, t in enumerate(all_ranked)}
     seeds = all_ranked[:6]
     seed_rank = {t: i + 1 for i, t in enumerate(seeds)}
@@ -426,6 +436,11 @@ def generate_season(year: int = 2025, league_id: str = "sample", seed: int = 42)
             t,
             standing=standing_map[t.espn_team_id],
             final_standing=final_standing_map[t.espn_team_id],
+            wins=wins[t.espn_team_id],
+            losses=losses[t.espn_team_id],
+            ties=ties[t.espn_team_id],
+            points_for=round(pf[t.espn_team_id], 2),
+            points_against=round(pa[t.espn_team_id], 2),
         )
         for t in teams
     ]
@@ -442,6 +457,7 @@ def generate_season(year: int = 2025, league_id: str = "sample", seed: int = 42)
         settings={
             "scoring": "PPR",
             "playoff_teams": 6,
+            "median_scoring": False,
             "roster": "sample",
             "playoff": {
                 "team_count": 6,

@@ -46,12 +46,16 @@ JOIN teams ta ON ta.id = m.away_team_id
 
 
 def compute_records(conn: sqlite3.Connection) -> list[RecordRow]:
-    games = [dict(r) for r in conn.execute(_TEAM_GAMES_SQL).fetchall()]
+    games = [
+        dict(r)
+        for r in conn.execute(_TEAM_GAMES_SQL).fetchall()
+        if not (r["score"] == 0.0 and r["opp_score"] == 0.0)
+    ]
     rows: list[RecordRow] = []
     rows += _single_game(games)
     rows += _biggest_win(games)
     rows += _top_player_game(conn)
-    rows += _best_season(games)
+    rows += _best_season(conn, games)
     rows += _longest_streak(games)
     return rows
 
@@ -135,17 +139,66 @@ def _top_player_game(conn: sqlite3.Connection) -> list[RecordRow]:
     return rows
 
 
-def _best_season(games: list[dict]) -> list[RecordRow]:
+def _best_season(conn: sqlite3.Connection, games: list[dict]) -> list[RecordRow]:
+    """Best regular season by official ESPN wins (then PF), falling back to matchups."""
     agg: dict[tuple[int, int], dict] = {}
     for g in games:
+        if g["is_playoff"]:
+            continue
         key = (g["season_id"], g["team_id"])
-        a = agg.setdefault(key, {"wins": 0, "pf": 0.0, "name": g["team_name"], "year": g["year"]})
+        a = agg.setdefault(
+            key,
+            {
+                "wins": 0,
+                "losses": 0,
+                "ties": 0,
+                "pf": 0.0,
+                "name": g["team_name"],
+                "year": g["year"],
+            },
+        )
         a["pf"] += g["score"]
         if g["score"] > g["opp_score"]:
             a["wins"] += 1
-    ranked = sorted(agg.items(), key=lambda kv: (kv[1]["wins"], kv[1]["pf"]), reverse=True)
+        elif g["score"] < g["opp_score"]:
+            a["losses"] += 1
+        else:
+            a["ties"] += 1
+
+    # Prefer authoritative ESPN regular-season totals stored on teams when present.
+    official_rows = conn.execute(
+        "SELECT t.season_id, t.id AS team_id, t.name, s.year, "
+        "t.wins, t.losses, t.ties, t.points_for "
+        "FROM teams t JOIN seasons s ON s.id = t.season_id "
+        "WHERE t.wins IS NOT NULL"
+    ).fetchall()
+    for r in official_rows:
+        ow = int(r["wins"] or 0)
+        ol = int(r["losses"] or 0)
+        ot = int(r["ties"] or 0)
+        if ow + ol + ot == 0:
+            continue
+        agg[(r["season_id"], r["team_id"])] = {
+            "wins": ow,
+            "losses": ol,
+            "ties": ot,
+            "pf": float(r["points_for"] or 0.0),
+            "name": r["name"],
+            "year": r["year"],
+        }
+
+    ranked = sorted(
+        agg.items(),
+        key=lambda kv: (kv[1]["wins"], kv[1]["ties"], kv[1]["pf"]),
+        reverse=True,
+    )
     rows: list[RecordRow] = []
     for i, ((season_id, team_id), a) in enumerate(ranked[:TOP_N], 1):
+        rec = (
+            f"{a['wins']}-{a['losses']}-{a['ties']}"
+            if a["ties"] > 0
+            else f"{a['wins']}-{a['losses']}"
+        )
         rows.append(
             RecordRow(
                 BEST_SEASON,
@@ -154,7 +207,7 @@ def _best_season(games: list[dict]) -> list[RecordRow]:
                 team_id,
                 None,
                 float(a["wins"]),
-                f"{a['name']} · {a['wins']} wins ({a['year']})",
+                f"{a['name']} · {rec} ({a['year']})",
             )
         )
     return rows

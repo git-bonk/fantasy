@@ -8,6 +8,24 @@ export function fmtRecord(w: number, l: number, t: number): string {
   return `${w}-${l}`;
 }
 
+export function fmtMedianSplit(
+  wins: number | null | undefined,
+  losses: number | null | undefined,
+  ties: number | null | undefined,
+  medianWins: number | null | undefined,
+  medianLosses: number | null | undefined,
+  medianTies: number | null | undefined
+): string | null {
+  const mw = medianWins ?? 0;
+  const ml = medianLosses ?? 0;
+  const mt = medianTies ?? 0;
+  if (mw + ml + mt === 0) return null;
+  const hw = (wins ?? 0) - mw;
+  const hl = (losses ?? 0) - ml;
+  const ht = (ties ?? 0) - mt;
+  return `H2H ${fmtRecord(hw, hl, ht)} · Med ${fmtRecord(mw, ml, mt)}`;
+}
+
 export function fmtPct(n: number | null | undefined): string {
   if (n == null) return "—";
   return `${Math.round(n * 100)}%`;

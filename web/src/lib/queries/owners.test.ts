@@ -99,8 +99,8 @@ describe("seasonWinPct", () => {
     expect(seasonWinPct(season())).toBeNull();
   });
 
-  it("counts ties as played games", () => {
-    expect(seasonWinPct(season({ wins: 6, losses: 6, ties: 2 }))).toBeCloseTo(6 / 14);
+  it("counts ties as half wins", () => {
+    expect(seasonWinPct(season({ wins: 6, losses: 6, ties: 2 }))).toBeCloseTo(7 / 14);
   });
 });
 

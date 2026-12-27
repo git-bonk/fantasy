@@ -139,23 +139,36 @@ Visit **https://fantasy.yourdomain.com** — the dashboard loads over HTTPS.
 docker compose logs -f pipeline
 ```
 
-The container seeds/ingests on boot and re-runs `fantasynfl ingest` every **Monday 06:00**.
-Each refresh shows up on the next page load — no redeploy needed.
+The container seeds/ingests on boot and re-runs `fantasynfl ingest && fantasynfl verify` every
+**Monday 23:59 US Central** (`TZ=America/Chicago`). Each refresh shows up on the next page load —
+no redeploy needed. A disk-usage warning is logged to `/var/log/fantasynfl.log` whenever `/` reaches
+85%.
 
 ---
 
 ## Updating the app
 
+Use the repeatable deploy script from the repo root (verifies a clean git tree, pushes `main`,
+backs up `/data/fantasynfl.db` keeping the last 5 snapshots, pulls `origin/main`, rebuilds, prunes
+stale build cache, and prints health/disk status):
+
 ```bash
-cd ~/fantasynfl
-git pull
+./deploy.sh
+```
+
+Or run on the droplet directly:
+
+```bash
+cd /root/fantasy
+git pull --ff-only origin main
 docker compose up --build -d
 ```
 
-## Manual data refresh
+## Manual data refresh & verification
 
 ```bash
 docker compose exec pipeline fantasynfl ingest     # real league (needs .env creds)
+docker compose exec pipeline fantasynfl verify     # offline + live ESPN check (exits 1 on drift)
 docker compose exec pipeline fantasynfl sample     # regenerate sample data
 ```
 

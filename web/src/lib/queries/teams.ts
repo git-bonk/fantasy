@@ -16,7 +16,9 @@ export async function getTeams(seasonId: number, weekNum?: number): Promise<Team
   const rows = db
     .prepare(
       `SELECT t.id, t.name, t.abbrev, t.owner_name, t.color, t.logo_url,
-              ps.wins, ps.losses, ps.points_for, ps.points_against,
+              ps.wins, ps.losses, ps.ties,
+              ps.median_wins, ps.median_losses, ps.median_ties,
+              ps.points_for, ps.points_against,
               ps.playoff_seed, ps.playoff_odds,
               o.alias_num AS owner_alias_num
        FROM teams t
@@ -107,7 +109,9 @@ export function getTeamPointsByWeek(seasonId: number, teamId: number): TeamPoint
 export function getTeamRecord(seasonId: number, teamId: number) {
   return db
     .prepare(
-      `SELECT ps.wins, ps.losses, ps.ties, ps.points_for, ps.points_against,
+      `SELECT ps.wins, ps.losses, ps.ties,
+              ps.median_wins, ps.median_losses, ps.median_ties,
+              ps.points_for, ps.points_against,
               ps.playoff_seed, ps.playoff_odds
        FROM playoff_snapshots ps
        WHERE ps.season_id = ? AND ps.team_id = ?
@@ -120,6 +124,9 @@ export function getTeamRecord(seasonId: number, teamId: number) {
         wins: number;
         losses: number;
         ties: number;
+        median_wins: number;
+        median_losses: number;
+        median_ties: number;
         points_for: number;
         points_against: number;
         playoff_seed: number | null;

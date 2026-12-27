@@ -4,7 +4,7 @@ import { AliasTag } from "@/components/cards/AliasTag";
 import { StreakBadge } from "@/components/cards/StreakBadge";
 import { TeamLink } from "@/components/links/TeamLink";
 import { cn } from "@/lib/utils";
-import { fmtPct, fmtPts, fmtRecord } from "@/lib/format";
+import { fmtMedianSplit, fmtPct, fmtPts, fmtRecord } from "@/lib/format";
 import type { TeamStandingRow, TeamStreak } from "@/lib/types";
 
 interface TeamCardProps {
@@ -68,8 +68,27 @@ export function TeamCard({ team, streak, revealed, className }: TeamCardProps) {
                 Record
               </p>
               <p className="font-mono text-sm font-semibold tabular-nums">
-                {fmtRecord(team.wins ?? 0, team.losses ?? 0, 0)}
+                {fmtRecord(team.wins ?? 0, team.losses ?? 0, team.ties ?? 0)}
               </p>
+              {fmtMedianSplit(
+                team.wins,
+                team.losses,
+                team.ties,
+                team.median_wins,
+                team.median_losses,
+                team.median_ties
+              ) && (
+                <p className="mt-0.5 font-mono text-[10px] tabular-nums text-zinc-500">
+                  {fmtMedianSplit(
+                    team.wins,
+                    team.losses,
+                    team.ties,
+                    team.median_wins,
+                    team.median_losses,
+                    team.median_ties
+                  )}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-[10px] font-medium tracking-wider text-zinc-500 uppercase">

@@ -21,6 +21,7 @@ export interface PlayoffFormat {
 export interface SeasonSettings {
   scoring?: unknown;
   playoff_teams?: number;
+  median_scoring?: boolean;
   playoff?: PlayoffFormat;
 }
 
@@ -45,6 +46,11 @@ export interface Team {
   owner_alias_num?: number | null;
   standing?: number | null;
   final_standing?: number | null;
+  wins?: number | null;
+  losses?: number | null;
+  ties?: number | null;
+  points_for?: number | null;
+  points_against?: number | null;
 }
 
 export interface LeagueHistoryRow {
@@ -174,6 +180,9 @@ export interface PlayoffSnapshot {
   wins: number;
   losses: number;
   ties: number;
+  median_wins?: number;
+  median_losses?: number;
+  median_ties?: number;
   points_for: number;
   points_against: number;
   playoff_seed: number | null;
@@ -281,6 +290,10 @@ export interface TeamStandingRow {
   logo_url: string | null;
   wins: number | null;
   losses: number | null;
+  ties: number | null;
+  median_wins?: number;
+  median_losses?: number;
+  median_ties?: number;
   points_for: number | null;
   points_against: number | null;
   playoff_seed: number | null;
@@ -296,6 +309,9 @@ export interface PlayoffStandingRow {
   wins: number;
   losses: number;
   ties: number;
+  median_wins?: number;
+  median_losses?: number;
+  median_ties?: number;
   points_for: number;
   playoff_seed: number | null;
   playoff_odds: number | null;
@@ -312,6 +328,9 @@ export interface FinalStandingRow {
   wins: number | null;
   losses: number | null;
   ties: number | null;
+  median_wins?: number;
+  median_losses?: number;
+  median_ties?: number;
   points_for: number | null;
   owner_alias_num?: number | null;
 }

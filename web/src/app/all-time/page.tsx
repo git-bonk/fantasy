@@ -59,7 +59,7 @@ export default async function AllTimePage() {
                   {standings.map((o, i) => {
                     const color = ownerColor(o.owner_id);
                     const games = o.wins + o.losses + o.ties;
-                    const winPct = games > 0 ? o.wins / games : null;
+                    const winPct = games > 0 ? (o.wins + 0.5 * o.ties) / games : null;
                     const record =
                       o.ties > 0
                         ? `${o.wins}-${o.losses}-${o.ties}`

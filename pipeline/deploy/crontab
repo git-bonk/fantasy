@@ -1,7 +1,9 @@
-# Fantasy NFL weekly ingest — refreshes the shared SQLite DB from ESPN.
-# Runs every Monday at 06:00. Sources the credentials persisted by entrypoint.sh.
+# Fantasy NFL weekly ingest — refreshes and verifies the shared SQLite DB from ESPN.
+# Runs every Monday at 23:59 US Central (container TZ=America/Chicago).
+# `set -a` is required: /etc/fantasynfl.env holds bare KEY=VALUE lines, so without
+# it the vars are set but not exported and the child fantasynfl process can't see them.
 # Set INGEST_ENABLED=0 in .env to pause the automatic refresh (default: enabled).
 SHELL=/bin/sh
 PATH=/usr/local/bin:/usr/bin:/bin
 
-0 6 * * 1 . /etc/fantasynfl.env; [ "${INGEST_ENABLED:-1}" = "1" ] && fantasynfl ingest >> /var/log/fantasynfl.log 2>&1
+59 23 * * 1 set -a; . /etc/fantasynfl.env; set +a; [ "${INGEST_ENABLED:-1}" = "1" ] && { pct=$(df -P / | awk 'NR==2 {sub(/%/,"",$5); print $5}'); [ "${pct:-0}" -ge 85 ] && echo "[WARN] disk usage at ${pct}%" >> /var/log/fantasynfl.log; fantasynfl ingest >> /var/log/fantasynfl.log 2>&1 && fantasynfl verify >> /var/log/fantasynfl.log 2>&1; }

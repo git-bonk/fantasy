@@ -323,3 +323,18 @@ def test_backfill_fetches_only_playoff_weeks_and_completes():
         assert _status(db) == "complete"
     finally:
         shutil.rmtree(d)
+
+
+def test_incremental_self_heals_missing_week_gap():
+    c1 = SampleClient(current_week=1, teams=_active_teams())
+    config, db, d = _setup({2025: c1})
+    try:
+        ingest_espn(config, sims=3, client_factory=_factory_for({2025: c1}, []))
+        # Simulate missed week 2 when current_week jumped to 3.
+        c2 = SampleClient(current_week=3, teams=_active_teams())
+        ingest_espn(config, sims=3, client_factory=_factory_for({2025: c2}, []))
+        assert sorted(c2.fetched) == [1, 2, 3]
+        fin = _week_finalized(db)
+        assert fin == {1: 1, 2: 1, 3: 0}
+    finally:
+        shutil.rmtree(d)

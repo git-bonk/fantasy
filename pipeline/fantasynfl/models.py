@@ -29,6 +29,11 @@ class Team:
     owner_id: str | None = None
     standing: int | None = None
     final_standing: int | None = None
+    wins: int | None = None
+    losses: int | None = None
+    ties: int | None = None
+    points_for: float | None = None
+    points_against: float | None = None
 
 
 @dataclass(frozen=True)

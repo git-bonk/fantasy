@@ -61,3 +61,23 @@ def load_games(conn: sqlite3.Connection, season_id: int) -> list[GameResult]:
         )
         for r in conn.execute(sql, (season_id,)).fetchall()
     ]
+
+
+def load_scheduled_matchups(conn: sqlite3.Connection, season_id: int) -> list[tuple[int, int, int]]:
+    """Return regular-season scheduled pairings as (week_num, home_team_id, away_team_id)."""
+    rows = conn.execute(
+        "SELECT week_num, home_team_id, away_team_id FROM scheduled_matchups "
+        "WHERE season_id = ? ORDER BY week_num",
+        (season_id,),
+    ).fetchall()
+    return [(r["week_num"], r["home_team_id"], r["away_team_id"]) for r in rows]
+
+
+def load_team_official_stats(conn: sqlite3.Connection, season_id: int) -> dict[int, dict]:
+    """Authoritative ESPN team totals stored on ``teams`` (when populated)."""
+    rows = conn.execute(
+        "SELECT id, standing, final_standing, wins, losses, ties, points_for, points_against "
+        "FROM teams WHERE season_id = ?",
+        (season_id,),
+    ).fetchall()
+    return {r["id"]: dict(r) for r in rows}

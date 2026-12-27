@@ -69,11 +69,14 @@ def store_teams(conn: sqlite3.Connection, season_id: int, teams: list[Team]) -> 
         conn.execute(
             "INSERT INTO teams "
             "(season_id, espn_team_id, name, abbrev, owner_name, color, logo_url, owner_id, "
-            "standing, final_standing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "standing, final_standing, wins, losses, ties, points_for, points_against) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(season_id, espn_team_id) DO UPDATE SET "
             "name = excluded.name, abbrev = excluded.abbrev, owner_name = excluded.owner_name, "
             "color = excluded.color, logo_url = excluded.logo_url, owner_id = excluded.owner_id, "
-            "standing = excluded.standing, final_standing = excluded.final_standing",
+            "standing = excluded.standing, final_standing = excluded.final_standing, "
+            "wins = excluded.wins, losses = excluded.losses, ties = excluded.ties, "
+            "points_for = excluded.points_for, points_against = excluded.points_against",
             (
                 season_id,
                 t.espn_team_id,
@@ -85,6 +88,11 @@ def store_teams(conn: sqlite3.Connection, season_id: int, teams: list[Team]) -> 
                 t.owner_id,
                 t.standing,
                 t.final_standing,
+                t.wins,
+                t.losses,
+                t.ties,
+                t.points_for,
+                t.points_against,
             ),
         )
     rows = conn.execute(
@@ -252,7 +260,7 @@ def store_transactions(
     """Store transactions for a season. Clears existing first."""
     conn.execute("DELETE FROM transactions WHERE season_id = ?", (season_id,))
     for tx in transactions:
-        tid = team_row_id[tx.team_id] if tx.team_id is not None else None
+        tid = team_row_id.get(tx.team_id) if tx.team_id is not None else None
         conn.execute(
             "INSERT INTO transactions "
             "(season_id, team_id, espn_player_id, player_name, type, occurred_at, "

@@ -30,6 +30,11 @@ export interface Teams {
   owner_id: string | null;
   standing: number | null;
   final_standing: number | null;
+  wins: number | null;
+  losses: number | null;
+  ties: number | null;
+  points_for: number | null;
+  points_against: number | null;
 }
 
 export interface Weeks {
@@ -133,6 +138,9 @@ export interface PlayoffSnapshots {
   wins: number;
   losses: number;
   ties: number;
+  median_wins: number;
+  median_losses: number;
+  median_ties: number;
   points_for: number;
   points_against: number;
   playoff_seed: number | null;

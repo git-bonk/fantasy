@@ -1,3 +1,9 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   web:
     build: ./web
@@ -12,6 +18,7 @@ services:
     depends_on:
       pipeline:
         condition: service_healthy
+    logging: *default-logging
     restart: unless-stopped
 
   pipeline:
@@ -22,6 +29,7 @@ services:
     environment:
       DB_PATH: /data/fantasynfl.db
       OVERRIDES_PATH: /data/overrides.json
+      TZ: America/Chicago
     volumes:
       - league-data:/data
       - type: bind
@@ -33,12 +41,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 24
+    logging: *default-logging
     restart: unless-stopped
 
   tunnel:
     image: cloudflare/cloudflared:latest
     command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
     network_mode: host
+    logging: *default-logging
     restart: unless-stopped
 
 volumes:

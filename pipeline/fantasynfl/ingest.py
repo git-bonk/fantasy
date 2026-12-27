@@ -12,8 +12,8 @@ import json
 import logging
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from .compute import compute_all, compute_owner_elo_all, compute_players
 from .config import Config
@@ -22,6 +22,7 @@ from .db import (
     connect,
     ensure_season,
     finalize_all_weeks,
+    get_completed_weeks,
     get_max_week,
     get_season_status,
     get_unfinalized_weeks,
@@ -51,14 +52,15 @@ def _setup_logging(verbose: bool = False) -> None:
     )
 
 
-def _ingest_one(db_path: Path, season: SeasonData, sims: int = 2000) -> None:
+def _ingest_one(db_path: Path, season: SeasonData, sims: int = 1000) -> None:
     conn = connect(db_path)
     try:
         init_db(conn)
         season_id = store_season(conn, season)
         store_draft(conn, season_id, season.draft_picks)
         n_playoff = int(season.settings.get("playoff_teams", 6))
-        compute_all(conn, season_id, n_playoff=n_playoff, sims=sims)
+        median = bool(season.settings.get("median_scoring", False))
+        compute_all(conn, season_id, n_playoff=n_playoff, sims=sims, median_scoring=median)
         compute_owner_elo_all(conn)
         compute_players(conn)
     finally:
@@ -66,7 +68,7 @@ def _ingest_one(db_path: Path, season: SeasonData, sims: int = 2000) -> None:
 
 
 def ingest_sample(
-    db_path: Path, year: int = 2025, seed: int = 42, sims: int = 2000, verbose: bool = False
+    db_path: Path, year: int = 2025, seed: int = 42, sims: int = 1000, verbose: bool = False
 ) -> None:
     from .sample import (
         generate_season,
@@ -99,9 +101,7 @@ def _season_is_over(teams: list[Team], current_week: int, settings: dict) -> boo
         return False
     playoff = settings.get("playoff")
     reg = playoff.get("regular_season_weeks") if isinstance(playoff, dict) else None
-    if isinstance(reg, int) and current_week < reg:
-        return False
-    return True
+    return not (isinstance(reg, int) and current_week < reg)
 
 
 def _finalize_if_over(
@@ -116,7 +116,8 @@ def _finalize_if_over(
 def _compute(conn, season_id: int, settings: dict, sims: int) -> None:
     log.info("Computing stats (Elo, luck, SoS, awards, playoff odds)...")
     n_playoff = int(settings.get("playoff_teams", 6))
-    compute_all(conn, season_id, n_playoff=n_playoff, sims=sims)
+    median = bool(settings.get("median_scoring", False))
+    compute_all(conn, season_id, n_playoff=n_playoff, sims=sims, median_scoring=median)
 
 
 def _fetch_and_store_weeks(
@@ -205,7 +206,13 @@ def _ingest_season_incremental(conn, client, year: int, league_id: str, sims: in
     current_week = client.current_week()
     fetch_set = set(get_unfinalized_weeks(conn, season_id))
     if current_week >= 1:
+        existing_weeks = get_completed_weeks(conn, season_id)
+        # Self-heal any gaps from missed cron runs.
+        fetch_set.update(set(range(1, current_week + 1)) - existing_weeks)
         fetch_set.add(current_week)
+        # Re-fetch prior week once to capture post-Monday ESPN stat corrections.
+        if current_week >= 2:
+            fetch_set.add(current_week - 1)
     fetch_set = {w for w in fetch_set if 1 <= w <= max(current_week, 1)}
     log.info(
         "Season %d: INCREMENTAL (current_week=%d, refreshing %s)",
@@ -225,7 +232,7 @@ def _ingest_season_incremental(conn, client, year: int, league_id: str, sims: in
 
 def ingest_espn(
     config: Config,
-    sims: int = 2000,
+    sims: int = 1000,
     verbose: bool = False,
     full: bool = False,
     only_year: int | None = None,
@@ -297,7 +304,7 @@ def _playoff_start_week(settings: dict) -> int | None:
 
 def backfill(
     config: Config,
-    sims: int = 2000,
+    sims: int = 1000,
     verbose: bool = False,
     only_year: int | None = None,
     delay: float = 0.0,
@@ -387,17 +394,16 @@ def backfill(
     log.info("Backfill complete. DB: %s", config.db_path)
 
 
-def recompute(db_path: Path, sims: int = 2000) -> None:
+def recompute(db_path: Path, sims: int = 1000) -> None:
     conn = connect(db_path)
     try:
         init_db(conn)
         seasons = conn.execute("SELECT id, settings_json FROM seasons ORDER BY year").fetchall()
         for row in seasons:
-            import json
-
             settings = json.loads(row["settings_json"])
             n_playoff = int(settings.get("playoff_teams", 6))
-            compute_all(conn, row["id"], n_playoff=n_playoff, sims=sims)
+            median = bool(settings.get("median_scoring", False))
+            compute_all(conn, row["id"], n_playoff=n_playoff, sims=sims, median_scoring=median)
         compute_owner_elo_all(conn)
         compute_players(conn)
     finally:
@@ -456,7 +462,8 @@ def show_status(db_path: Path) -> None:
         for s in seasons:
             season_id = s["id"]
             weeks = conn.execute(
-                "SELECT week_num, label, is_playoff FROM weeks WHERE season_id = ? ORDER BY week_num",
+                "SELECT week_num, label, is_playoff FROM weeks "
+                "WHERE season_id = ? ORDER BY week_num",
                 (season_id,),
             ).fetchall()
             teams = conn.execute(

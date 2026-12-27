@@ -9,9 +9,10 @@ Two toolchains under one repo:
 ```
 fantasynfl/
 ├── pipeline/    # Python 3 — scrapes ESPN (espn_api) + computes stats -> SQLite
-├── web/         # Next.js 15 — reads SQLite, renders a dark dashboard
+├── web/         # Next.js 16 — reads SQLite, renders a dark dashboard
 ├── data/        # generated SQLite DB (gitignored)
-├── PLAN.md      # full architecture + design notes
+├── docs/        # working docs (gitignored: ARCHITECTURE, PLAN, UX, OPS, ROADMAP)
+├── deploy.sh    # repeatable VPS deploy (DB backup, git pull, rebuild, prune)
 └── .env.example # ESPN creds + config (copy to .env, never commit)
 ```
 
@@ -24,6 +25,7 @@ fantasynfl/
 | Generate sample DB | `python -m fantasynfl sample` |
 | Ingest real ESPN | `python -m fantasynfl ingest` (needs `.env` creds) |
 | Recompute stats | `python -m fantasynfl compute` |
+| Verify DB vs ESPN | `python -m fantasynfl verify` (add `--offline` to skip ESPN API) |
 | Test | `cd pipeline && pytest` |
 | Lint/format | `cd pipeline && ruff check . && ruff format .` |
 
@@ -43,7 +45,7 @@ The web app reads `data/fantasynfl.db` — run the pipeline `sample` (or `ingest
 - **TypeScript**: strict, no `any`, named exports only, `const` by default, early returns.
 - No secrets in code; ESPN creds via `.env` (gitignored).
 - The web app reads the DB **only in server components / `lib/`** — never in client components.
-- The pipeline and web communicate **only through the SQLite schema** (defined in `pipeline/fantasynfl/db.py`, mirrored in `web/src/lib/types.ts`). Keep them in sync.
+- The pipeline and web communicate **only through the SQLite schema** (defined in `pipeline/fantasynfl/db/schema.py`, mirrored in `web/src/lib/schema.generated.ts` via `python -m fantasynfl.typegen` and `web/src/lib/types.ts`). Keep them in sync.
 
 ## Data invariant
 

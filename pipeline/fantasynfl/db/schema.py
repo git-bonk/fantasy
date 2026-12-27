@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS teams (
   owner_id TEXT REFERENCES owners(id),
   standing INTEGER,
   final_standing INTEGER,
+  wins INTEGER,
+  losses INTEGER,
+  ties INTEGER,
+  points_for REAL,
+  points_against REAL,
   UNIQUE(season_id, espn_team_id)
 );
 
@@ -151,6 +156,9 @@ CREATE TABLE IF NOT EXISTS playoff_snapshots (
   wins INTEGER NOT NULL,
   losses INTEGER NOT NULL,
   ties INTEGER NOT NULL DEFAULT 0,
+  median_wins INTEGER NOT NULL DEFAULT 0,
+  median_losses INTEGER NOT NULL DEFAULT 0,
+  median_ties INTEGER NOT NULL DEFAULT 0,
   points_for REAL NOT NULL,
   points_against REAL NOT NULL,
   playoff_seed INTEGER,
@@ -317,70 +325,63 @@ def connect(db_path: Path, readonly: bool = False) -> sqlite3.Connection:
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
     team_cols = {r["name"] for r in conn.execute("PRAGMA table_info(teams)").fetchall()}
-    if "owner_id" not in team_cols:
-        try:
-            conn.execute("ALTER TABLE teams ADD COLUMN owner_id TEXT REFERENCES owners(id)")
-        except sqlite3.OperationalError:
-            pass
-    if "standing" not in team_cols:
-        try:
-            conn.execute("ALTER TABLE teams ADD COLUMN standing INTEGER")
-        except sqlite3.OperationalError:
-            pass
-    if "final_standing" not in team_cols:
-        try:
-            conn.execute("ALTER TABLE teams ADD COLUMN final_standing INTEGER")
-        except sqlite3.OperationalError:
-            pass
+    for col, ddl in (
+        ("owner_id", "TEXT REFERENCES owners(id)"),
+        ("standing", "INTEGER"),
+        ("final_standing", "INTEGER"),
+        ("wins", "INTEGER"),
+        ("losses", "INTEGER"),
+        ("ties", "INTEGER"),
+        ("points_for", "REAL"),
+        ("points_against", "REAL"),
+    ):
+        if col not in team_cols:
+            with contextlib.suppress(sqlite3.OperationalError):
+                conn.execute(f"ALTER TABLE teams ADD COLUMN {col} {ddl}")
+    ps_cols = {r["name"] for r in conn.execute("PRAGMA table_info(playoff_snapshots)").fetchall()}
+    for col in ("median_wins", "median_losses", "median_ties"):
+        if col not in ps_cols:
+            with contextlib.suppress(sqlite3.OperationalError):
+                conn.execute(
+                    f"ALTER TABLE playoff_snapshots ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0"
+                )
     matchup_cols = {r["name"] for r in conn.execute("PRAGMA table_info(matchups)").fetchall()}
     if "playoff_tier" not in matchup_cols:
-        try:
+        with contextlib.suppress(sqlite3.OperationalError):
             conn.execute(
                 "ALTER TABLE matchups ADD COLUMN playoff_tier TEXT NOT NULL DEFAULT 'NONE'"
             )
-        except sqlite3.OperationalError:
-            pass
     owner_cols = {r["name"] for r in conn.execute("PRAGMA table_info(owners)").fetchall()}
     if "alias_num" not in owner_cols:
-        try:
+        with contextlib.suppress(sqlite3.OperationalError):
             conn.execute("ALTER TABLE owners ADD COLUMN alias_num INTEGER")
-        except sqlite3.OperationalError:
-            pass
     if "last_seen_season_id" in owner_cols:
         with contextlib.suppress(sqlite3.OperationalError):
             conn.execute("ALTER TABLE owners DROP COLUMN last_seen_season_id")
     week_cols = {r["name"] for r in conn.execute("PRAGMA table_info(weeks)").fetchall()}
     if "finalized" not in week_cols:
-        try:
+        with contextlib.suppress(sqlite3.OperationalError):
             conn.execute("ALTER TABLE weeks ADD COLUMN finalized INTEGER NOT NULL DEFAULT 0")
             conn.execute(
                 "UPDATE weeks SET finalized = 1 WHERE week_num < "
                 "(SELECT MAX(w2.week_num) FROM weeks w2 WHERE w2.season_id = weeks.season_id)"
             )
-        except sqlite3.OperationalError:
-            pass
     season_cols = {r["name"] for r in conn.execute("PRAGMA table_info(seasons)").fetchall()}
     if "status" not in season_cols:
-        try:
+        with contextlib.suppress(sqlite3.OperationalError):
             conn.execute("ALTER TABLE seasons ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
             conn.execute(
                 "UPDATE seasons SET status = 'complete' WHERE id IN "
                 "(SELECT season_id FROM teams WHERE final_standing IS NOT NULL "
                 "AND final_standing > 0)"
             )
-        except sqlite3.OperationalError:
-            pass
     tx_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()}
     if "week_num" not in tx_cols:
-        try:
+        with contextlib.suppress(sqlite3.OperationalError):
             conn.execute("ALTER TABLE transactions ADD COLUMN week_num INTEGER")
-        except sqlite3.OperationalError:
-            pass
     if "source" not in tx_cols:
-        try:
+        with contextlib.suppress(sqlite3.OperationalError):
             conn.execute("ALTER TABLE transactions ADD COLUMN source TEXT NOT NULL DEFAULT 'espn'")
-        except sqlite3.OperationalError:
-            pass
     if "bid_amount" in tx_cols:
         with contextlib.suppress(sqlite3.OperationalError):
             conn.execute("ALTER TABLE transactions DROP COLUMN bid_amount")
@@ -390,10 +391,8 @@ def init_db(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE draft_picks DROP COLUMN bid_amount")
     roster_cols = {r["name"] for r in conn.execute("PRAGMA table_info(rosters)").fetchall()}
     if "raw_stats" not in roster_cols:
-        try:
+        with contextlib.suppress(sqlite3.OperationalError):
             conn.execute("ALTER TABLE rosters ADD COLUMN raw_stats TEXT")
-        except sqlite3.OperationalError:
-            pass
     player_cols = {r["name"] for r in conn.execute("PRAGMA table_info(players)").fetchall()}
     if "nfl_stats_fetched_at" not in player_cols:
         with contextlib.suppress(sqlite3.OperationalError):

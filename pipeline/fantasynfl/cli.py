@@ -13,7 +13,7 @@ from .config import load_config, resolve_db_path
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="fantasynfl", description="Fantasy NFL data pipeline")
     parser.add_argument("--db", help="Path to SQLite DB (overrides DB_PATH)", default=None)
-    parser.add_argument("--sims", type=int, default=2000, help="Monte-Carlo sims for playoff odds")
+    parser.add_argument("--sims", type=int, default=1000, help="Monte-Carlo sims for playoff odds")
     parser.add_argument("-v", "--verbose", action="store_true", help="Debug-level logging")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -37,6 +37,21 @@ def main(argv: list[str] | None = None) -> None:
     )
     sub.add_parser("compute", help="Recompute stats from existing raw data")
     sub.add_parser("status", help="Show ingest progress for all seasons in the DB")
+    p_verify = sub.add_parser(
+        "verify",
+        help="Verify DB integrity offline and against live ESPN official standings/scores",
+    )
+    p_verify.add_argument(
+        "--offline",
+        action="store_true",
+        help="Skip live ESPN API checks (validate internal DB invariants only)",
+    )
+    p_verify.add_argument(
+        "--year",
+        type=int,
+        default=None,
+        help="Only verify this season year (default: all seasons)",
+    )
     sub.add_parser(
         "refresh-settings",
         help="Re-fetch league settings / playoff format only (no re-scrape)",
@@ -110,6 +125,21 @@ def main(argv: list[str] | None = None) -> None:
         from .ingest import show_status
 
         show_status(db_path)
+    elif args.command == "verify":
+        from dataclasses import replace
+
+        from .verify import run_verify
+
+        config = load_config(require_creds=not args.offline)
+        if args.db:
+            config = replace(config, db_path=db_path)
+        ok = run_verify(
+            config,
+            live=not args.offline,
+            only_year=args.year,
+        )
+        if not ok:
+            raise SystemExit(1)
     elif args.command == "refresh-settings":
         from dataclasses import replace
 

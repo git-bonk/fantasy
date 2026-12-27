@@ -2,21 +2,27 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 
 from .awards import compute_awards
 from .coach import compute_coach_ratings, store_coach_ratings
 from .elo import INITIAL, compute_elo
-from .loaders import load_games, load_rosters, load_team_ids
+from .loaders import (
+    load_games,
+    load_rosters,
+    load_scheduled_matchups,
+    load_team_ids,
+    load_team_official_stats,
+)
 from .luck import compute_luck
 from .owner_elo import compute_owner_elo_all
 from .players import compute_players
 from .playoffs import (
     ScenarioRow,
     compute_standings,
-    playoff_odds,
-    playoff_scenarios,
     rank_standings,
+    simulate_week,
     store_playoff_scenarios,
 )
 from .predict import predict_games
@@ -25,6 +31,8 @@ from .sos import compute_sos
 from .trades import compute_trades, store_trades
 from .transactions import store_derived_transactions
 from .waiver import compute_waiver_impact, store_waiver_impact
+
+log = logging.getLogger("fantasynfl.compute")
 
 __all__ = [
     "compute_all",
@@ -64,7 +72,11 @@ def _top_players(conn: sqlite3.Connection, season_id: int) -> dict[int, tuple[st
 
 
 def compute_all(
-    conn: sqlite3.Connection, season_id: int, n_playoff: int = 6, sims: int = 2000
+    conn: sqlite3.Connection,
+    season_id: int,
+    n_playoff: int = 6,
+    sims: int = 1000,
+    median_scoring: bool = False,
 ) -> None:
     games = load_games(conn, season_id)
     team_ids = load_team_ids(conn, season_id)
@@ -75,6 +87,9 @@ def compute_all(
     week_ids = _week_ids(conn, season_id)
     weeks = sorted({g.week_num for g in games})
     regular_weeks = sorted({g.week_num for g in games if not g.is_playoff})
+    scheduled = load_scheduled_matchups(conn, season_id)
+    official_teams = load_team_official_stats(conn, season_id)
+    latest_reg = regular_weeks[-1] if regular_weeks else None
 
     # --- Elo ---
     _, snapshots = compute_elo(games, team_ids)
@@ -124,48 +139,89 @@ def compute_all(
         ],
     )
 
-    # --- Playoff snapshots + scenarios (per regular-season week) ---
+    # --- Playoff snapshots + scenarios (per regular-season week, single MC pass) ---
     snapshot_rows = []
     scenario_rows: list[ScenarioRow] = []
     for w in regular_weeks:
         ratings = {t: snapshots[(t, w)] for t in team_ids}
-        standings = compute_standings(games, team_ids, through_week=w)
+        standings = compute_standings(
+            games, team_ids, through_week=w, median_scoring=median_scoring
+        )
         order = rank_standings(standings)
         seed_of = {t: (i + 1) for i, t in enumerate(order) if i < n_playoff}
-        odds = playoff_odds(
-            games, team_ids, ratings, through_week=w, n_playoff=n_playoff, sims=sims, seed=1337 + w
+        odds, wk_scenarios = simulate_week(
+            games,
+            team_ids,
+            ratings,
+            through_week=w,
+            n_playoff=n_playoff,
+            sims=sims,
+            seed=1337 + w,
+            scheduled=scheduled,
+            median_scoring=median_scoring,
         )
         for t in team_ids:
             s = standings[t]
+            wins, losses, ties = s.wins, s.losses, s.ties
+            pf, pa = s.points_for, s.points_against
+            seed = seed_of.get(t)
+            # On the latest regular-season snapshot, authoritative ESPN team totals
+            # always win (if populated and non-empty), logging any discrepancy.
+            if w == latest_reg:
+                off = official_teams.get(t)
+                if off and off.get("wins") is not None:
+                    ow = int(off["wins"])
+                    ol = int(off.get("losses") or 0)
+                    ot = int(off.get("ties") or 0)
+                    opf = float(off["points_for"]) if off.get("points_for") is not None else pf
+                    opa = (
+                        float(off["points_against"])
+                        if off.get("points_against") is not None
+                        else pa
+                    )
+                    if ow + ol + ot > 0:
+                        if (ow, ol, ot) != (wins, losses, ties):
+                            log.warning(
+                                "Season %d W%d team %d: ESPN official %d-%d-%d overrides "
+                                "computed %d-%d-%d",
+                                season_id,
+                                w,
+                                t,
+                                ow,
+                                ol,
+                                ot,
+                                wins,
+                                losses,
+                                ties,
+                            )
+                        wins, losses, ties = ow, ol, ot
+                        pf, pa = opf, opa
+                off_st = off.get("standing") if off else None
+                if isinstance(off_st, int) and off_st > 0:
+                    seed = off_st if off_st <= n_playoff else None
             snapshot_rows.append(
                 (
                     season_id,
                     w,
                     t,
-                    s.wins,
-                    s.losses,
-                    s.ties,
-                    s.points_for,
-                    s.points_against,
-                    seed_of.get(t),
+                    wins,
+                    losses,
+                    ties,
+                    s.median_wins,
+                    s.median_losses,
+                    s.median_ties,
+                    pf,
+                    pa,
+                    seed,
                     odds[t],
                 )
             )
-        scenario_rows.extend(
-            playoff_scenarios(
-                games,
-                team_ids,
-                ratings,
-                through_week=w,
-                n_playoff=n_playoff,
-                sims=sims,
-                seed=1337 + w,
-            )
-        )
+        scenario_rows.extend(wk_scenarios)
     conn.executemany(
         "INSERT OR REPLACE INTO playoff_snapshots "
-        "(season_id, week_num, team_id, wins, losses, ties, points_for, points_against, "
-        "playoff_seed, playoff_odds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "(season_id, week_num, team_id, wins, losses, ties, median_wins, median_losses, "
+        "median_ties, points_for, points_against, playoff_seed, playoff_odds) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         snapshot_rows,
     )
 

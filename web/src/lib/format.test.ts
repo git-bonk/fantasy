@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { fmtDate, fmtPct, fmtPts, fmtRecord, initials, ownerColor } from "@/lib/format";
+import {
+  fmtDate,
+  fmtMedianSplit,
+  fmtPct,
+  fmtPts,
+  fmtRecord,
+  initials,
+  ownerColor,
+} from "@/lib/format";
 
 const PALETTE = ["#10b981", "#fbbf24", "#38bdf8", "#a855f7", "#f43f5e", "#14b8a6", "#f97316"];
 
@@ -23,6 +31,19 @@ describe("fmtRecord", () => {
 
   it("includes ties when present", () => {
     expect(fmtRecord(5, 3, 1)).toBe("5-3-1");
+  });
+});
+
+describe("fmtMedianSplit", () => {
+  it("returns null when there are no median games", () => {
+    expect(fmtMedianSplit(7, 7, 0, 0, 0, 0)).toBeNull();
+    expect(fmtMedianSplit(7, 7, 0, undefined, undefined, undefined)).toBeNull();
+  });
+
+  it("formats H2H and median splits cleanly", () => {
+    expect(fmtMedianSplit(18, 10, 0, 11, 3, 0)).toBe("H2H 7-7 · Med 11-3");
+    expect(fmtMedianSplit(19, 9, 0, 9, 5, 0)).toBe("H2H 10-4 · Med 9-5");
+    expect(fmtMedianSplit(10, 8, 2, 5, 4, 1)).toBe("H2H 5-4-1 · Med 5-4-1");
   });
 });
 

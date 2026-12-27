@@ -46,13 +46,14 @@ export async function getPlayoffStandings(
 ): Promise<PlayoffStandingRow[]> {
   const rows = db
     .prepare(
-      `SELECT t.id, t.name, t.abbrev, t.color, ps.wins, ps.losses, ps.ties, ps.points_for,
-              ps.playoff_seed, ps.playoff_odds,
+      `SELECT t.id, t.name, t.abbrev, t.color, ps.wins, ps.losses, ps.ties,
+              ps.median_wins, ps.median_losses, ps.median_ties,
+              ps.points_for, ps.playoff_seed, ps.playoff_odds,
               o.alias_num AS owner_alias_num
        FROM playoff_snapshots ps JOIN teams t ON t.id = ps.team_id
        LEFT JOIN owners o ON o.id = t.owner_id
        WHERE ps.season_id = ? AND ps.week_num = ?
-       ORDER BY ps.playoff_seed IS NULL, ps.playoff_seed`
+       ORDER BY ps.playoff_seed IS NULL, ps.playoff_seed, ps.wins DESC, ps.ties DESC, ps.points_for DESC`
     )
     .all(seasonId, weekNum) as PlayoffStandingRow[];
 
@@ -66,7 +67,29 @@ export async function getFinalStandings(seasonId: number): Promise<FinalStanding
   const rows = db
     .prepare(
       `SELECT t.id, t.name, t.abbrev, t.color, t.final_standing, t.standing,
-              ps.wins, ps.losses, ps.ties, ps.points_for,
+              COALESCE(
+                CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                     THEN t.wins END,
+                ps.wins
+              ) AS wins,
+              COALESCE(
+                CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                     THEN t.losses END,
+                ps.losses
+              ) AS losses,
+              COALESCE(
+                CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                     THEN t.ties END,
+                ps.ties
+              ) AS ties,
+              COALESCE(ps.median_wins, 0) AS median_wins,
+              COALESCE(ps.median_losses, 0) AS median_losses,
+              COALESCE(ps.median_ties, 0) AS median_ties,
+              COALESCE(
+                CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                     THEN t.points_for END,
+                ps.points_for
+              ) AS points_for,
               o.alias_num AS owner_alias_num
        FROM teams t
        LEFT JOIN owners o ON o.id = t.owner_id
@@ -74,7 +97,7 @@ export async function getFinalStandings(seasonId: number): Promise<FinalStanding
          AND ps.week_num = (SELECT MAX(week_num) FROM playoff_snapshots
                             WHERE season_id = t.season_id AND team_id = t.id)
        WHERE t.season_id = ?
-        ORDER BY t.final_standing IS NULL, t.final_standing`
+       ORDER BY t.final_standing IS NULL, t.final_standing, t.standing IS NULL, t.standing`
     )
     .all(seasonId) as FinalStandingRow[];
 

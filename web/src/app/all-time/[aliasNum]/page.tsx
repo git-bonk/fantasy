@@ -46,7 +46,8 @@ export default async function OwnerDetailPage({ params }: OwnerDetailPageProps) 
   const color = ownerColor(owner.owner_id);
   const { summary, teams } = career;
   const games = summary.wins + summary.losses + summary.ties;
-  const winPctValue = games > 0 ? Math.round((summary.wins / games) * 1000) / 10 : 0;
+  const winPctValue =
+    games > 0 ? Math.round(((summary.wins + 0.5 * summary.ties) / games) * 1000) / 10 : 0;
   const record = fmtRecord(summary.wins, summary.losses, summary.ties);
   const { best, worst } = pickSeasonExtremes(teams);
 

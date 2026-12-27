@@ -29,7 +29,7 @@ import {
   getTeamSos,
 } from "@/lib/queries";
 import { resolveSeason } from "@/lib/resolve-season";
-import { fmtPct, fmtPts, fmtRecord } from "@/lib/format";
+import { fmtMedianSplit, fmtPct, fmtPts, fmtRecord } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 interface TeamDetailPageProps {
@@ -55,8 +55,16 @@ export default async function TeamDetailPage({ params, searchParams }: TeamDetai
   const elo = (await getRankings(seasonId)).find((r) => r.id === teamId)?.rating;
   const teamStreak = (await getStreaks(seasonId)).find((s) => s.team_id === teamId);
 
-  const starters = roster.filter((r) => r.lineup_slot !== "BN");
-  const bench = roster.filter((r) => r.lineup_slot === "BN");
+  const starters = roster.filter((r) => r.lineup_slot !== "BN" && r.lineup_slot !== "IR");
+  const bench = roster.filter((r) => r.lineup_slot === "BN" || r.lineup_slot === "IR");
+  const medianSplit = fmtMedianSplit(
+    record?.wins,
+    record?.losses,
+    record?.ties,
+    record?.median_wins,
+    record?.median_losses,
+    record?.median_ties
+  );
 
   return (
     <div className="space-y-6">
@@ -112,6 +120,11 @@ export default async function TeamDetailPage({ params, searchParams }: TeamDetai
             <p className="mt-1 font-display text-2xl font-bold tabular-nums">
               {fmtRecord(record?.wins ?? 0, record?.losses ?? 0, record?.ties ?? 0)}
             </p>
+            {medianSplit && (
+              <p className="mt-0.5 font-mono text-[10px] tabular-nums text-zinc-500">
+                {medianSplit}
+              </p>
+            )}
           </div>
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
             <p className="text-[10px] font-semibold tracking-widest text-zinc-500 uppercase">
@@ -190,7 +203,7 @@ export default async function TeamDetailPage({ params, searchParams }: TeamDetai
               </TableHeader>
               <TableBody>
                 {[...starters, ...bench].map((p, i) => {
-                  const isStarter = p.lineup_slot !== "BN";
+                  const isStarter = p.lineup_slot !== "BN" && p.lineup_slot !== "IR";
                   return (
                     <TableRow
                       key={`${p.player_name}-${i}`}

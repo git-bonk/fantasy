@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import { TeamLink } from "@/components/links/TeamLink";
 import { AnimatedRow } from "@/components/motion/Reveal";
-import { fmtPct, fmtRecord } from "@/lib/format";
+import { fmtMedianSplit, fmtPct, fmtRecord } from "@/lib/format";
 import { seasonWinPct, type OwnerCareerTeamRow } from "@/lib/queries";
 
 function ordinal(n: number): string {
@@ -111,7 +111,26 @@ export function CareerTeamsTable({ teams }: CareerTeamsTableProps) {
                     </TeamLink>
                   </TableCell>
                   <TableCell className="py-3 text-right font-mono text-sm font-semibold tabular-nums text-zinc-300">
-                    {fmtRecord(team.wins, team.losses, team.ties)}
+                    <div>{fmtRecord(team.wins, team.losses, team.ties)}</div>
+                    {fmtMedianSplit(
+                      team.wins,
+                      team.losses,
+                      team.ties,
+                      team.median_wins,
+                      team.median_losses,
+                      team.median_ties
+                    ) && (
+                      <div className="text-[10px] font-normal text-zinc-500">
+                        {fmtMedianSplit(
+                          team.wins,
+                          team.losses,
+                          team.ties,
+                          team.median_wins,
+                          team.median_losses,
+                          team.median_ties
+                        )}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="py-3 text-right font-mono text-sm tabular-nums text-zinc-400">
                     {fmtPct(seasonWinPct(team))}

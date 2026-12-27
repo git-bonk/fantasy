@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { fmtRecord, fmtPts } from "@/lib/format";
+import { fmtMedianSplit, fmtRecord, fmtPts } from "@/lib/format";
 import { TeamLink } from "@/components/links/TeamLink";
 import {
   Table,
@@ -72,7 +72,26 @@ export function StandingsTable({ standings, playoffTeams, streaks }: StandingsTa
                   </TeamLink>
                 </TableCell>
                 <TableCell className="text-right font-mono text-sm font-semibold tabular-nums">
-                  {fmtRecord(team.wins, team.losses, team.ties)}
+                  <div>{fmtRecord(team.wins, team.losses, team.ties)}</div>
+                  {fmtMedianSplit(
+                    team.wins,
+                    team.losses,
+                    team.ties,
+                    team.median_wins,
+                    team.median_losses,
+                    team.median_ties
+                  ) && (
+                    <div className="text-[10px] font-normal text-zinc-500">
+                      {fmtMedianSplit(
+                        team.wins,
+                        team.losses,
+                        team.ties,
+                        team.median_wins,
+                        team.median_losses,
+                        team.median_ties
+                      )}
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell className="hidden text-right font-mono text-sm tabular-nums text-muted-foreground sm:table-cell">
                   {fmtPts(team.points_for)}

@@ -138,3 +138,72 @@ def test_store_playoff_scenarios_idempotent():
         assert abs(row[2] - orig.p_lose_out) < 1e-9
         assert row[3] == orig.min_wins_fifty
         assert json.loads(row[4]) == json.loads(orig.win_dist_json)
+
+
+def test_standings_skips_unplayed_zero_zero():
+    games = [game(1, 1, 2, 100, 90), game(2, 1, 2, 0, 0)]
+    s = compute_standings(games, [1, 2])
+    assert s[1].wins == 1 and s[1].ties == 0
+    assert s[2].losses == 1 and s[2].ties == 0
+
+
+def test_standings_median_scoring():
+    # Scores: team 1=120, team 3=110, team 2=90, team 4=80 -> median=100
+    games = [game(1, 1, 2, 120, 90), game(1, 3, 4, 110, 80)]
+    s = compute_standings(games, [1, 2, 3, 4], median_scoring=True)
+    assert (s[1].wins, s[1].losses, s[1].median_wins, s[1].median_losses) == (2, 0, 1, 0)
+    assert (s[3].wins, s[3].losses, s[3].median_wins, s[3].median_losses) == (2, 0, 1, 0)
+    assert (s[2].wins, s[2].losses, s[2].median_wins, s[2].median_losses) == (0, 2, 0, 1)
+    assert (s[4].wins, s[4].losses, s[4].median_wins, s[4].median_losses) == (0, 2, 0, 1)
+
+
+def test_simulate_week_uses_scheduled_future_games():
+    from fantasynfl.compute.playoffs import simulate_week
+
+    # Only week 1 played; weeks 2-3 come from scheduled pairings.
+    played = [game(1, 1, 2, 100, 90), game(1, 3, 4, 110, 80)]
+    scheduled = [
+        (1, 1, 2),
+        (1, 3, 4),
+        (2, 1, 3),
+        (2, 2, 4),
+        (3, 1, 4),
+        (3, 2, 3),
+    ]
+    ratings = {1: 1500.0, 2: 1500.0, 3: 1500.0, 4: 1500.0}
+    odds, rows = simulate_week(
+        played,
+        [1, 2, 3, 4],
+        ratings,
+        through_week=1,
+        n_playoff=2,
+        sims=200,
+        seed=9,
+        scheduled=scheduled,
+    )
+    assert len(rows) == 4
+    # With 2 games remaining, nobody is locked at 0/1 across the board.
+    assert any(0.0 < o < 1.0 for o in odds.values())
+
+
+def test_simulate_week_median_scoring_counts_two_per_week():
+    from fantasynfl.compute.playoffs import simulate_week
+
+    played = [game(1, 1, 2, 120, 90), game(1, 3, 4, 110, 80)]
+    scheduled = [(1, 1, 2), (1, 3, 4), (2, 1, 3), (2, 2, 4)]
+    ratings = {1: 1500.0, 2: 1500.0, 3: 1500.0, 4: 1500.0}
+    _, rows = simulate_week(
+        played,
+        [1, 2, 3, 4],
+        ratings,
+        through_week=1,
+        n_playoff=2,
+        sims=200,
+        seed=11,
+        scheduled=scheduled,
+        median_scoring=True,
+    )
+    # Team 1 starts 2-0 and plays 1 more week (2 decisions) -> max possible final wins is 4.
+    t1 = next(r for r in rows if r.team_id == 1)
+    assert max(int(k) for k in json.loads(t1.win_dist_json)) <= 4
+    assert max(int(k) for k in json.loads(t1.win_dist_json)) >= 2

@@ -49,26 +49,58 @@ export async function getOwnerStandings(): Promise<OwnerStandingRow[]> {
          )
        ) latest ON latest.owner_id = o.id
        LEFT JOIN (
-         SELECT owner_id,
-                SUM(CASE WHEN outcome = 'W' THEN 1 ELSE 0 END) AS wins,
-                SUM(CASE WHEN outcome = 'L' THEN 1 ELSE 0 END) AS losses,
-                SUM(CASE WHEN outcome = 'T' THEN 1 ELSE 0 END) AS ties
-         FROM (
-           SELECT th.owner_id AS owner_id,
-                  CASE WHEN m.winner_team_id = m.home_team_id THEN 'W'
-                       WHEN m.winner_team_id IS NULL THEN 'T' ELSE 'L' END AS outcome
-           FROM matchups m JOIN teams th ON th.id = m.home_team_id
-           WHERE th.owner_id IS NOT NULL
-           UNION ALL
-           SELECT ta.owner_id AS owner_id,
-                  CASE WHEN m.winner_team_id = m.away_team_id THEN 'W'
-                       WHEN m.winner_team_id IS NULL THEN 'T' ELSE 'L' END AS outcome
-           FROM matchups m JOIN teams ta ON ta.id = m.away_team_id
-           WHERE ta.owner_id IS NOT NULL
-         ) sub
-         GROUP BY owner_id
+         SELECT t.owner_id,
+                SUM(COALESCE(
+                  CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                       THEN t.wins END,
+                  ps.wins,
+                  reg.wins,
+                  0
+                )) AS wins,
+                SUM(COALESCE(
+                  CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                       THEN t.losses END,
+                  ps.losses,
+                  reg.losses,
+                  0
+                )) AS losses,
+                SUM(COALESCE(
+                  CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                       THEN t.ties END,
+                  ps.ties,
+                  reg.ties,
+                  0
+                )) AS ties
+         FROM teams t
+         LEFT JOIN playoff_snapshots ps ON ps.team_id = t.id
+           AND ps.week_num = (
+             SELECT MAX(ps2.week_num) FROM playoff_snapshots ps2
+             WHERE ps2.season_id = t.season_id AND ps2.team_id = t.id
+           )
+         LEFT JOIN (
+           SELECT team_id,
+                  SUM(CASE WHEN outcome = 'W' THEN 1 ELSE 0 END) AS wins,
+                  SUM(CASE WHEN outcome = 'L' THEN 1 ELSE 0 END) AS losses,
+                  SUM(CASE WHEN outcome = 'T' THEN 1 ELSE 0 END) AS ties
+           FROM (
+             SELECT m.home_team_id AS team_id,
+                    CASE WHEN m.winner_team_id = m.home_team_id THEN 'W'
+                         WHEN m.winner_team_id IS NULL THEN 'T' ELSE 'L' END AS outcome
+             FROM matchups m JOIN weeks w ON w.id = m.week_id
+             WHERE w.is_playoff = 0 AND NOT (m.home_score = 0 AND m.away_score = 0)
+             UNION ALL
+             SELECT m.away_team_id AS team_id,
+                    CASE WHEN m.winner_team_id = m.away_team_id THEN 'W'
+                         WHEN m.winner_team_id IS NULL THEN 'T' ELSE 'L' END AS outcome
+             FROM matchups m JOIN weeks w ON w.id = m.week_id
+             WHERE w.is_playoff = 0 AND NOT (m.home_score = 0 AND m.away_score = 0)
+           ) sub
+           GROUP BY team_id
+         ) reg ON reg.team_id = t.id
+         WHERE t.owner_id IS NOT NULL
+         GROUP BY t.owner_id
        ) rec ON rec.owner_id = o.id
-        ORDER BY latest.rating DESC`
+       ORDER BY latest.rating DESC`
     )
     .all() as OwnerStandingRow[];
 
@@ -102,6 +134,9 @@ export interface OwnerCareerTeamRow {
   wins: number;
   losses: number;
   ties: number;
+  median_wins: number;
+  median_losses: number;
+  median_ties: number;
   points_for: number | null;
   points_against: number | null;
   final_standing: number | null;
@@ -145,6 +180,9 @@ interface RawCareerTeamRow {
   wins: number;
   losses: number;
   ties: number;
+  median_wins: number;
+  median_losses: number;
+  median_ties: number;
   points_for: number | null;
   points_against: number | null;
   final_standing: number | null;
@@ -173,11 +211,42 @@ export async function getOwnerCareerByAlias(aliasNum: number): Promise<OwnerCare
       `SELECT t.id AS team_id, s.year, t.name, t.abbrev, t.color, t.final_standing,
               s.settings_json,
               o.alias_num AS owner_alias_num,
-              COALESCE(ps.wins, rec.wins, 0) AS wins,
-              COALESCE(ps.losses, rec.losses, 0) AS losses,
-              COALESCE(ps.ties, rec.ties, 0) AS ties,
-              COALESCE(ps.points_for, rec.points_for) AS points_for,
-              COALESCE(ps.points_against, rec.points_against) AS points_against
+              COALESCE(
+                CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                     THEN t.wins END,
+                ps.wins,
+                rec.wins,
+                0
+              ) AS wins,
+              COALESCE(
+                CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                     THEN t.losses END,
+                ps.losses,
+                rec.losses,
+                0
+              ) AS losses,
+              COALESCE(
+                CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                     THEN t.ties END,
+                ps.ties,
+                rec.ties,
+                0
+              ) AS ties,
+              COALESCE(ps.median_wins, 0) AS median_wins,
+              COALESCE(ps.median_losses, 0) AS median_losses,
+              COALESCE(ps.median_ties, 0) AS median_ties,
+              COALESCE(
+                CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                     THEN t.points_for END,
+                ps.points_for,
+                rec.points_for
+              ) AS points_for,
+              COALESCE(
+                CASE WHEN t.wins IS NOT NULL AND (t.wins + COALESCE(t.losses, 0) + COALESCE(t.ties, 0)) > 0
+                     THEN t.points_against END,
+                ps.points_against,
+                rec.points_against
+              ) AS points_against
        FROM teams t
        JOIN seasons s ON s.id = t.season_id
        JOIN owners o ON o.id = t.owner_id
@@ -200,7 +269,7 @@ export async function getOwnerCareerByAlias(aliasNum: number): Promise<OwnerCare
                    m.home_score AS score, m.away_score AS opp_score
             FROM matchups m
             JOIN weeks w ON w.id = m.week_id
-            WHERE w.is_playoff = 0
+            WHERE w.is_playoff = 0 AND NOT (m.home_score = 0 AND m.away_score = 0)
             UNION ALL
             SELECT m.away_team_id AS team_id,
                    CASE WHEN m.winner_team_id = m.away_team_id THEN 'W'
@@ -208,7 +277,7 @@ export async function getOwnerCareerByAlias(aliasNum: number): Promise<OwnerCare
                    m.away_score AS score, m.home_score AS opp_score
             FROM matchups m
             JOIN weeks w ON w.id = m.week_id
-            WHERE w.is_playoff = 0
+            WHERE w.is_playoff = 0 AND NOT (m.home_score = 0 AND m.away_score = 0)
           ) sub
          GROUP BY sub.team_id
        ) rec ON rec.team_id = t.id
@@ -226,6 +295,9 @@ export async function getOwnerCareerByAlias(aliasNum: number): Promise<OwnerCare
     wins: r.wins,
     losses: r.losses,
     ties: r.ties,
+    median_wins: r.median_wins,
+    median_losses: r.median_losses,
+    median_ties: r.median_ties,
     points_for: r.points_for,
     points_against: r.points_against,
     final_standing: r.final_standing,
@@ -292,7 +364,7 @@ export function summarizeOwnerCareer(teams: CareerTeamRecord[]): OwnerCareerSumm
 
 export function seasonWinPct(team: CareerTeamRecord): number | null {
   const games = team.wins + team.losses + team.ties;
-  return games > 0 ? team.wins / games : null;
+  return games > 0 ? (team.wins + 0.5 * team.ties) / games : null;
 }
 
 export function pickSeasonExtremes<T extends CareerTeamRecord>(teams: T[]): {

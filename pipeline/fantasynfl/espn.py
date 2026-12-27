@@ -55,6 +55,58 @@ def _norm_slot(slot: str) -> str:
     return mapping.get(slot, slot)
 
 
+_ACTIVITY_TYPE_MAP = {
+    "ADDED": "ADD",
+    "FA ADDED": "ADD",
+    "WAIVER ADDED": "ADD",
+    "DROPPED": "DROP",
+    "TRADE_SENT": "TRADE_OUT",
+    "TRADE_RECEIVED": "TRADE_IN",
+    "TRADED_IN": "TRADE_IN",
+    "TRADED_OUT": "TRADE_OUT",
+}
+
+
+def _parse_activity_action(
+    entry: Any, team_by_name: dict[str, int]
+) -> tuple[int | None, str, int | None, str | None] | None:
+    """Normalize one espn_api ``Activity.actions`` entry.
+
+    Current espn_api yields ``(team, action, player, bid_amount)`` where ``team``
+    is a ``Team`` object; older versions yielded a 3-tuple with a team-name
+    string. Action labels also differ across releases, so accept both shapes and
+    map the labels to our ADD/DROP/TRADE_IN/TRADE_OUT vocabulary. Returns
+    ``None`` for entries we don't understand (never raises).
+    """
+    if not entry or len(entry) < 3:
+        return None
+    team, action, player = entry[0], entry[1], entry[2]
+    ttype = _ACTIVITY_TYPE_MAP.get(action)
+    if not ttype:
+        return None
+
+    if isinstance(team, str):
+        espn_team_id = team_by_name.get(team)
+    else:
+        raw_team_id = getattr(team, "team_id", None)
+        espn_team_id = int(raw_team_id) if raw_team_id is not None else None
+
+    espn_player_id: int | None = None
+    player_name: str | None = None
+    if isinstance(player, bool):
+        pass
+    elif isinstance(player, int):
+        espn_player_id = player
+    elif isinstance(player, str):
+        player_name = player
+    else:
+        raw_pid = getattr(player, "playerId", None)
+        espn_player_id = int(raw_pid) if raw_pid is not None else None
+        player_name = getattr(player, "name", None)
+
+    return espn_team_id, ttype, espn_player_id, player_name
+
+
 def _owner_from_member(member: dict[str, Any]) -> Owner:
     """Build an Owner from an ESPN member dict (stable `id` + name fields)."""
     first = member.get("firstName")
@@ -170,6 +222,19 @@ class ESPNClient:
                     owner_name = owner.display_name or ""
             standing = int(getattr(t, "standing", 0) or 0) or None
             final_standing = int(getattr(t, "final_standing", 0) or 0) or None
+            wins = int(t.wins) if hasattr(t, "wins") and t.wins is not None else None
+            losses = int(t.losses) if hasattr(t, "losses") and t.losses is not None else None
+            ties = int(t.ties) if hasattr(t, "ties") and t.ties is not None else None
+            pf = (
+                round(float(t.points_for), 2)
+                if hasattr(t, "points_for") and t.points_for is not None
+                else None
+            )
+            pa = (
+                round(float(t.points_against), 2)
+                if hasattr(t, "points_against") and t.points_against is not None
+                else None
+            )
             teams.append(
                 Team(
                     espn_team_id=t.team_id,
@@ -181,6 +246,11 @@ class ESPNClient:
                     owner_id=owner_id,
                     standing=standing,
                     final_standing=final_standing,
+                    wins=wins,
+                    losses=losses,
+                    ties=ties,
+                    points_for=pf,
+                    points_against=pa,
                 )
             )
         owners = list(owners_by_id.values())
@@ -299,20 +369,16 @@ class ESPNClient:
                 date_iso = datetime.fromtimestamp(act.date / 1000, tz=UTC).isoformat()
             except Exception:
                 pass
-            for team_name, action, player in getattr(act, "actions", []):
-                ttype = {
-                    "ADDED": "ADD",
-                    "DROPPED": "DROP",
-                    "TRADED_IN": "TRADE_IN",
-                    "TRADED_OUT": "TRADE_OUT",
-                }.get(action)
-                if not ttype:
+            for entry in getattr(act, "actions", None) or []:
+                parsed = _parse_activity_action(entry, team_by_name)
+                if parsed is None:
                     continue
+                espn_team_id, ttype, espn_player_id, player_name = parsed
                 txs.append(
                     Transaction(
-                        team_id=team_by_name.get(team_name),
-                        espn_player_id=int(getattr(player, "playerId", 0) or 0),
-                        player_name=getattr(player, "name", None),
+                        team_id=espn_team_id,
+                        espn_player_id=espn_player_id,
+                        player_name=player_name,
                         type=ttype,
                         occurred_at=date_iso,
                     )
@@ -360,10 +426,15 @@ class ESPNClient:
         league = self._get_league()
         s = getattr(league, "settings", None)
         raw = getattr(s, "_raw_schedule_settings", None) or {}
+        raw_scoring = getattr(s, "_raw_scoring_settings", None) or {}
         team_count = int(getattr(s, "playoff_team_count", 6) or 6)
         reg_weeks = getattr(s, "reg_season_count", None)
         divisions = [d.get("name") for d in raw.get("divisions", []) if isinstance(d, dict)]
         seeding_rule = raw.get("playoffSeedingRule") or getattr(s, "playoff_seed_tie_rule", None)
+        median_scoring = bool(
+            getattr(s, "median_scoring", False)
+            or raw_scoring.get("scoringEnhancementType") == "WIN_BONUS_TOP_HALF"
+        )
         playoff = {
             "team_count": team_count,
             "regular_season_weeks": reg_weeks if isinstance(reg_weeks, int) else None,
@@ -378,6 +449,7 @@ class ESPNClient:
         return {
             "scoring": getattr(s, "scoring_format", "unknown"),
             "playoff_teams": team_count,
+            "median_scoring": median_scoring,
             "playoff": playoff,
         }
 
