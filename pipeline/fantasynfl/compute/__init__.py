@@ -106,6 +106,7 @@ def compute_all(
 
     # --- Luck ---
     luck_rows = compute_luck(games, team_ids)
+    conn.execute("DELETE FROM luck WHERE season_id = ?", (season_id,))
     conn.executemany(
         "INSERT OR REPLACE INTO luck (season_id, team_id, week_num, actual_wins, expected_wins, "
         "luck_score) VALUES (?, ?, ?, ?, ?, ?)",
